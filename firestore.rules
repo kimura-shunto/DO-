@@ -1,0 +1,68 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMember(communityId) {
+      return signedIn() && exists(/databases/$(database)/documents/communities/$(communityId)/members/$(request.auth.uid));
+    }
+      function isAdmin(communityId) {
+        return isMember(communityId)
+          && exists(/databases/$(database)/documents/communities/$(communityId)/admin/config)
+          && request.auth.uid in get(/databases/$(database)/documents/communities/$(communityId)/admin/config).data.adminUids;
+      }
+
+    // First migration step: each signed-in member can manage only their own
+    // profile inside a community. Other collections remain closed until their
+    // role-aware rules are added.
+    match /communities/{communityId}/members/{userId} {
+      allow read, create, update, delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // During the first production migration each authenticated community
+    // member can read and update the feature document they use. The client
+    // still keeps each feature in its own document to avoid unrelated data
+    // overwrites. Admin-only writes will be narrowed per collection next.
+    match /communities/{communityId}/appState/{featureKey} {
+        allow read: if isMember(communityId);
+        allow create, update, delete: if isMember(communityId)
+          && (featureKey != 'community-meta' || isAdmin(communityId));
+    }
+
+    // The password is never stored in plain text; the client stores a
+    // SHA-256 digest and the list of authenticated admin UIDs. A first admin
+    // creates the config, and subsequent changes require an existing admin.
+    match /communities/{communityId}/admin/config {
+      allow read: if isMember(communityId);
+      allow create: if isMember(communityId)
+        && request.resource.data.adminUids is list
+        && request.resource.data.adminUids.size() == 1
+        && request.auth.uid in request.resource.data.adminUids;
+      allow update: if isMember(communityId)
+        && request.auth.uid in resource.data.adminUids;
+      allow delete: if false;
+    }
+
+    // ID search needs to work before a member signs in. Only the display
+    // metadata and a one-way password hash are exposed; the password itself
+    // is never stored in this directory.
+    match /communityDirectory/{communityId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.passwordHash is string;
+      allow update: if isAdmin(communityId)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.passwordHash == resource.data.passwordHash;
+      allow delete: if isAdmin(communityId);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
