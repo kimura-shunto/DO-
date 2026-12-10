@@ -1,6 +1,6 @@
 import { getApp, getApps, initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
-import { doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore'
+import { deleteDoc, doc, getDoc, getFirestore, onSnapshot, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore'
 import type { Profile } from './Communities'
 
 const firebaseConfig = {
@@ -103,6 +103,32 @@ export function subscribeCommunityState<T>(communityId: string, key: string, onV
 export async function saveMemberProfile(communityId: string, uid: string, profile: Profile) {
   if (!firestore) return
   await setDoc(doc(firestore, 'communities', communityId, 'members', uid), { ...profile, uid, updatedAt: serverTimestamp() }, { merge: true })
+}
+
+export async function deleteMemberProfile(communityId: string, uid: string) {
+  if (!firestore) return
+  await deleteDoc(doc(firestore, 'communities', communityId, 'members', uid))
+}
+
+/** Reserve one display name per community without exposing the name itself. */
+export async function reserveMemberName(communityId: string, uid: string, name: string): Promise<boolean> {
+  if (!firestore) return true
+  const key = await hashSecret(name.trim().normalize('NFKC').toLocaleLowerCase('ja-JP'))
+  return runTransaction(firestore, async transaction => {
+    const reference = doc(firestore!, 'communities', communityId, 'memberNames', key)
+    const snapshot = await transaction.get(reference)
+    if (snapshot.exists() && snapshot.data().uid !== uid) return false
+    transaction.set(reference, { uid, updatedAt: serverTimestamp() }, { merge: true })
+    return true
+  })
+}
+
+export async function releaseMemberName(communityId: string, uid: string, name: string) {
+  if (!firestore) return
+  const key = await hashSecret(name.trim().normalize('NFKC').toLocaleLowerCase('ja-JP'))
+  const reference = doc(firestore, 'communities', communityId, 'memberNames', key)
+  const snapshot = await getDoc(reference)
+  if (snapshot.exists() && snapshot.data().uid === uid) await deleteDoc(reference)
 }
 
 export async function loadMemberProfile(communityId: string, uid: string): Promise<Profile | null> {

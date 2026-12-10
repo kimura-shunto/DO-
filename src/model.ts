@@ -32,22 +32,40 @@ export function uid() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 export const newSchedule = (date: string): Schedule => ({ id: '', date, title: '通常練習', start: '18:00', end: '21:00', place: '', note: '', kind: 'practice', count: 0, going: false, attended: false })
-export const demoPeople: Omit<Person, 'team'>[] = [
+const demoNames = [
   '佐々木 蓮','山田 琉生','林 翔太','田中 湊','渡辺 悠真','斉藤 海','藤田 樹','松本 颯',
   '加藤 陸','鈴木 蒼','石川 奏','阿部 律','近藤 新','清水 柊','井上 葵','小林 陽菜',
   '中村 澪','伊藤 遥','森 結衣','山口 紬','高橋 咲','原 凛','三浦 楓','岡田 結',
   '池田 雫','木村 和','坂本 岳','中島 慧','前田 優','福田 唯','西村 翼','小川 空'
-].map((name, index) => ({ id: 'p' + index, name, gender: index < 14 || (index >= 24 && index % 2 === 0) ? '男' : '女' }))
-export const schedules: Schedule[] = [
-  { offset: -17, count: 25, attended: true }, { offset: -14, count: 32, attended: true },
-  { offset: -10, count: 24, attended: false }, { offset: -7, count: 30, attended: true },
-  { offset: -3, count: 27, attended: true }, { offset: 0, count: 18, attended: false },
-  { offset: 4, count: 28, attended: false }, { offset: 7, count: 31, attended: false }
-].map(({ offset, count, attended }) => ({
+]
+const demoFamilyNames = ['青木','井上','遠藤','大野','加藤','木村','小林','斎藤','佐藤','清水','鈴木','高橋','田中','中川','中村','西村','橋本','林','藤井','松本','三浦','森','山口','山田','吉田']
+const demoGivenNames = ['陽翔','美咲','悠斗','結菜','蓮','葵','颯太','凛','湊','芽衣','大翔','七海','陸','楓','蒼','花']
+/** A large deterministic roster keeps the demo useful when reviewing the app. */
+export const demoPeople: Omit<Person, 'team'>[] = Array.from({ length: 150 }, (_, index) => {
+  const name = demoNames[index] ?? `${demoFamilyNames[index % demoFamilyNames.length]} ${demoGivenNames[index % demoGivenNames.length]}${index >= demoFamilyNames.length * demoGivenNames.length ? ` ${String(index + 1).padStart(3, '0')}` : ''}`
+  return { id: 'p' + index, name, gender: index % 5 === 0 || index % 7 === 0 ? '女' : '男' }
+})
+const demoScheduleSeed = [
+  { offset: -56, count: 82, attended: true }, { offset: -49, count: 96, attended: true },
+  { offset: -42, count: 74, attended: false }, { offset: -35, count: 110, attended: true },
+  { offset: -28, count: 88, attended: true }, { offset: -21, count: 124, attended: false },
+  { offset: -17, count: 64, attended: true }, { offset: -14, count: 102, attended: true },
+  { offset: -10, count: 78, attended: false }, { offset: -7, count: 116, attended: true },
+  { offset: -3, count: 91, attended: true }, { offset: 0, count: 68, attended: false },
+  { offset: 4, count: 132, attended: false }, { offset: 7, count: 145, attended: false },
+  { offset: 11, count: 118, attended: false }, { offset: 14, count: 99, attended: false },
+  { offset: 18, count: 136, attended: false }, { offset: 21, count: 107, attended: false },
+  { offset: 25, count: 128, attended: false }, { offset: 28, count: 150, attended: false },
+  { offset: 32, count: 115, attended: false }, { offset: 35, count: 142, attended: false },
+  { offset: 42, count: 123, attended: false }, { offset: 49, count: 148, attended: false }
+]
+export const schedules: Schedule[] = demoScheduleSeed.map(({ offset, count, attended }, index) => ({
   ...newSchedule(shiftDay(demoDate, offset)), id: 'practice-' + offset, count, attended,
-  going: offset === 4, place: '中央スポーツセンター', note: '体育館シューズと飲み物を持参してください。途中参加も歓迎です。'
+  going: offset === 4, place: '中央スポーツセンター', note: '体育館シューズと飲み物を持参してください。途中参加も歓迎です。',
+  title: index % 5 === 0 ? '全体練習' : '通常練習'
 }))
 schedules.push({ ...newSchedule(shiftDay(demoDate, 7)), id: 'event', kind: 'event', title: 'サークル交流会', start: '17:00', end: '20:00', place: '駅前コミュニティホール', count: 22 })
+ schedules.push({ ...newSchedule(shiftDay(demoDate, 28)), id: 'event-2', kind: 'event', title: '新歓・交流イベント', start: '18:00', end: '21:00', place: '大学体育館', count: 65 })
 export const initialNews: NewsItem[] = [
   { id: 'n1', title: '練習日程が追加されました', body: 'カレンダーから練習日程をご確認ください。', date: shiftDay(demoDate, -1), kind: 'practice' },
   { id: 'n3', title: 'サークル交流会について', body: '交流会を開催します。参加予定の登録をお願いします！', date: shiftDay(demoDate, -4), kind: 'manual' }
@@ -60,9 +78,25 @@ export const emptySession: Session = { people: [], mode: '男女混合', teams: 
 export const demoSession: Session = {
   ...emptySession,
   teams: 4,
-  people: demoPeople.slice(0, 22).map((person, index) => ({ ...person, team: index % 4 + 1 })),
+  people: demoPeople.slice(0, 64).map((person, index) => ({ ...person, team: index % 4 + 1 })),
   draft: matches(4),
   published: matches(4)
+}
+
+/** A second, larger preset demonstrates that the app also scales to a 150-person club. */
+export const communitySchedules: Schedule[] = schedules.map((event, index) => ({
+  ...event,
+  id: event.id.replace(/^practice-/, 'club-practice-').replace(/^event/, 'club-event'),
+  count: event.kind === 'practice' ? Math.min(150, Math.max(70, event.count + 34)) : Math.min(150, event.count + 42),
+  going: false,
+  attended: false
+}))
+export const communitySession: Session = {
+  ...demoSession,
+  people: demoPeople.map((person, index) => ({ ...person, team: index % 6 + 1 })),
+  teams: 6,
+  draft: matches(6),
+  published: matches(6)
 }
 
 export function matchesMode(mode: Session['mode'], gender: Person['gender']) {

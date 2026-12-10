@@ -23,10 +23,23 @@ function MatchCellEditor({ value, mode, onChange }: { value: string; mode: Sessi
     onChange(updated.map(formatMatchPart).join(' vs '))
   }
   return <div className="match-editor">{parts.map((part, index) => <span className="match-part" key={index}>
-    {mode === '男女別' ? <select aria-label="対戦区分" value={part.prefix} onChange={event => updatePart(index, { prefix: event.target.value as MatchPart['prefix'], number: event.target.value === '男女' ? undefined : part.number })}>{prefixes.map(prefix => <option key={prefix}>{prefix}</option>)}</select> : <span className="match-prefix">チーム</span>}
+    {mode === '男女別' ? <select aria-label="対戦区分" value={part.prefix} onChange={event => updatePart(index, { prefix: event.target.value as MatchPart['prefix'], number: event.target.value === '男女' ? undefined : part.number })}>{prefixes.map(prefix => <option key={prefix}>{prefix}</option>)}</select> : null}
     {part.prefix !== '男女' && <input aria-label="チーム番号" type="number" min={1} max={99} value={part.number ?? ''} placeholder="番号" onChange={event => updatePart(index, { number: event.target.value ? Number(event.target.value) : undefined })}/>} 
     {index < parts.length - 1 && <b> vs </b>}
   </span>)}</div>
+}
+
+function matchTone(label: string) {
+  if (label.includes('女子')) return 'match-women'
+  if (label.includes('男子')) return 'match-men'
+  return 'match-mixed'
+}
+
+/** Keep the member-facing board compact: category is communicated by colour. */
+function displayMatchLabel(label: string) {
+  return label
+    .replace(/(?:男子|女子|チーム)\s*(\d+)/g, '$1')
+    .replace(/\s+vs\s+/g, ' vs ')
 }
 
 export function Today({ event, events, admin, signedIn, now, session, self, update, selectEvent, checkIn, manualCheckIn, checkOut, sitOut, notify }: {
@@ -66,9 +79,11 @@ export function Today({ event, events, admin, signedIn, now, session, self, upda
   // 「表示する性別」と「チームを分けるか」は別の状態として扱う。
   // 女子が1チーム未満でも、表示スイッチと選択中の性別だけを編成対象にする。
   const genderMode = session.mode === '男女別'
-  const separatedTeams = genderMode && (session.femaleTeams ?? 1) >= 2
   const splitGender = genderMode ? genderView : undefined
-  const teamCount = separatedTeams ? (genderView === '男' ? session.maleTeams ?? 1 : session.femaleTeams ?? 1) : session.teams
+  // The gender switch controls the roster shown on screen.  The execution
+  // button below only re-forms that selected group; the other group remains
+  // untouched even when the match rules later combine them.
+  const teamCount = genderMode ? (genderView === '男' ? session.maleTeams ?? 1 : session.femaleTeams ?? 1) : session.teams
   const visiblePeople = splitGender ? session.people.filter(person => person.gender === splitGender || person.gender === (splitGender === '男' ? '男子' : '女子')) : session.people
   const meInView = me && (!splitGender || me.gender === splitGender || me.gender === (splitGender === '男' ? '男子' : '女子')) ? me : undefined
   const open = !!event && now >= event.start && now <= event.end
@@ -107,13 +122,12 @@ export function Today({ event, events, admin, signedIn, now, session, self, upda
       {tab === 'チーム' && <>
         {meInView?.team ? <div className="my-team-banner"><Check size={19}/><div><span>あなたのチーム</span><strong>チーム {meInView.team}</strong></div></div> : null}
         {admin && <div className="row wrap form-inline team-controls">
-          <div className="segmented-control" aria-label="分け方"><span className="form-label">分け方</span><button type="button" className={session.mode === '男女混合' ? 'selected' : ''} onClick={() => update({ ...session, mode: '男女混合', teams: session.teams || 2 })}>男女混合</button><button type="button" className={session.mode === '男女別' ? 'selected' : ''} onClick={() => update({ ...session, mode: '男女別', teams: (session.maleTeams ?? 1) + (session.femaleTeams ?? 1) })}>男女別</button></div>
+          <div className="segmented-control" aria-label="混合・別"><button type="button" className={session.mode === '男女混合' ? 'selected' : ''} onClick={() => update({ ...session, mode: '男女混合', teams: session.teams || 2 })}>混合</button><button type="button" className={session.mode === '男女別' ? 'selected' : ''} onClick={() => update({ ...session, mode: '男女別', teams: (session.maleTeams ?? 1) + (session.femaleTeams ?? 1) })}>別</button></div>
           {session.mode === '男女別' ? <>
-            <div className="segmented-control" aria-label="表示する性別"><span className="form-label">表示</span><button type="button" className={genderView === '男' ? 'selected' : ''} onClick={() => setGenderView('男')}>男子</button><button type="button" className={genderView === '女' ? 'selected' : ''} onClick={() => setGenderView('女')}>女子</button></div>
-            {genderView === '男' ? <label>男子チーム数<select value={session.maleTeams ?? 1} onChange={e => { const maleTeams = Number(e.target.value); update({ ...session, maleTeams, teams: maleTeams + (session.femaleTeams ?? 1) }) }}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1}>{index + 1}</option>)}</select></label> : <label>女子チーム数<select value={session.femaleTeams ?? 1} onChange={e => { const femaleTeams = Number(e.target.value); update({ ...session, femaleTeams, teams: femaleTeams + (session.maleTeams ?? 1) }) }}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1}>{index + 1}</option>)}</select></label>}
-            {(session.femaleTeams ?? 1) < 2 && <span className="muted form-hint">女子2チーム未満は対戦表が男女混合になります。</span>}
-          </> : <label>チーム数<select value={session.teams} onChange={e => update({ ...session, teams: Number(e.target.value) })}>{Array.from({ length: Math.max(2, session.teams, Math.floor(eligible / 2)) - 1 }, (_, index) => <option key={index}>{index + 2}</option>)}</select></label>}
-          <label>コート数<select value={session.courts ?? 2} onChange={e => update({ ...session, courts: Number(e.target.value) })}>{[1,2,3,4].map(court => <option key={court}>{court}</option>)}</select></label>
+            <div className="segmented-control" aria-label="男子・女子"><button type="button" className={genderView === '男' ? 'selected' : ''} onClick={() => setGenderView('男')}>男子</button><button type="button" className={genderView === '女' ? 'selected' : ''} onClick={() => setGenderView('女')}>女子</button></div>
+            <label className="team-count-field"><span className="sr-only">チーム数</span><select aria-label="チーム数" value={genderView === '男' ? session.maleTeams ?? 1 : session.femaleTeams ?? 1} onChange={e => { const count = Number(e.target.value); update(genderView === '男' ? { ...session, maleTeams: count, teams: count + (session.femaleTeams ?? 1) } : { ...session, femaleTeams: count, teams: count + (session.maleTeams ?? 1) }) }}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1}>{index + 1}</option>)}</select></label>
+          </> : <label className="team-count-field"><span className="sr-only">チーム数</span><select aria-label="チーム数" value={session.teams} onChange={e => update({ ...session, teams: Number(e.target.value) })}>{Array.from({ length: Math.max(2, session.teams, Math.floor(eligible / 2)) - 1 }, (_, index) => <option key={index}>{index + 2}</option>)}</select></label>}
+          <label className="court-count-field"><span className="sr-only">コート数</span><select aria-label="コート数" value={session.courts ?? 2} onChange={e => update({ ...session, courts: Number(e.target.value) })}>{[1,2,3,4].map(court => <option key={court}>{court}</option>)}</select></label>
           <button className="secondary" onClick={() => { const targetGender = genderMode ? genderView : undefined; const isTarget = (person: Person) => !targetGender || person.gender === targetGender || person.gender === (targetGender === '男' ? '男子' : '女子'); const targetPeople = session.people.filter(isTarget).map(person => ({ ...person, team: 0 })); const base = { ...session, people: session.people.filter(person => !isTarget(person)) }; update(targetPeople.reduce(addPerson, base)); notify(targetGender ? targetGender + '子チームを編成しました' : 'チームを編成しました') }}>実行</button>
         </div>}
         {genderMode && !admin && <div className="segmented-control team-gender-switch" aria-label="表示する性別"><button type="button" className={genderView === '男' ? 'selected' : ''} onClick={() => setGenderView('男')}>男子</button><button type="button" className={genderView === '女' ? 'selected' : ''} onClick={() => setGenderView('女')}>女子</button></div>}
@@ -139,9 +153,8 @@ export function Today({ event, events, admin, signedIn, now, session, self, upda
       </>}
       {tab === '対戦表' && <>
         {admin && <div className="row wrap form-inline"><button className="secondary" onClick={() => update({ ...session, draft: generateMatches(session) })}>自動生成</button><button className="primary" disabled={!session.draft.some(row => row.a.trim() || row.b.trim())} onClick={() => { update({ ...session, published: session.draft.filter(row => row.a.trim() || row.b.trim()) }); notify('対戦表を公開しました') }}>対戦表を公開</button></div>}
-        <p className="muted match-rule-note">男女別は女子2チーム未満なら男女混合に切り替え、女子2チーム以上では男子・女子の試合間隔を自動調整します。番号と区分だけ編集できます。</p>
         {(admin ? session.draft : session.published).length ? <>
-          <table className="matches"><thead><tr><th>試合順</th><th>奥コート</th><th>手前コート</th>{admin && <th>完了</th>}</tr></thead><tbody>{(admin ? session.draft : session.published).map((row, index) => <tr key={index} className={row.done ? 'match-done' : undefined}><th>{index + 1}</th>{(['a', 'b'] as const).map(court => <td key={court}>{admin ? <MatchCellEditor value={row[court]} mode={session.mode} onChange={value => update({ ...session, draft: session.draft.map((item, i) => i === index ? { ...item, [court]: value } : item) })}/> : row[court] || '—'}</td>)}{admin && <td><input type="checkbox" aria-label={`${index + 1}試合目を完了`} checked={!!row.done} onChange={e => update({ ...session, draft: session.draft.map((item, i) => i === index ? { ...item, done: e.target.checked } : item), published: session.published.map((item, i) => i === index ? { ...item, done: e.target.checked } : item) })}/></td>}</tr>)}</tbody></table>
+          <table className="matches"><thead><tr><th>試合</th><th>対戦</th>{admin && <th className="match-check">完了</th>}</tr></thead><tbody>{(admin ? session.draft : session.published).map((row, index) => <tr key={index} className={row.done ? 'match-done' : undefined}><th>{index + 1}試合目</th><td><div className="match-games">{(['a', 'b'] as const).map(court => <div className={'match-game ' + matchTone(row[court])} key={court}>{admin ? <MatchCellEditor value={row[court]} mode={session.mode} onChange={value => update({ ...session, draft: session.draft.map((item, i) => i === index ? { ...item, [court]: value } : item) })}/> : row[court] ? displayMatchLabel(row[court]) : '—'}</div>)}</div></td>{admin && <td className="match-check"><input type="checkbox" aria-label={`${index + 1}試合目を完了`} checked={!!row.done} onChange={e => update({ ...session, draft: session.draft.map((item, i) => i === index ? { ...item, done: e.target.checked } : item), published: session.published.map((item, i) => i === index ? { ...item, done: e.target.checked } : item) })}/></td>}</tr>)}</tbody></table>
           {(() => { const counts = new Map<string, number>(); (admin ? session.draft : session.published).filter(row => row.done).forEach(row => [row.a, row.b].forEach(label => teamsInMatch(label).forEach(team => counts.set(team, (counts.get(team) ?? 0) + 1)))); return counts.size ? <div className="match-progress"><h3>進行状況</h3><p className="muted">完了した試合数</p><div className="progress-counts">{[...counts.entries()].map(([team, count]) => <span key={team}>{team} <strong>{count}試合</strong></span>)}</div></div> : null })()}
         </> : <p className="empty">対戦表はまだありません。</p>}
       </>}

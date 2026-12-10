@@ -40,7 +40,9 @@ function Rank({ value }: { value?: number }) {
 
 export function History({ events, sessions, selfName, today, now, demo }: { events: Schedule[]; sessions: Record<string, Session>; selfName: string; today: string; now: string; demo: boolean }) {
   const [long, setLong] = useState(false)
+  const [chartOffset, setChartOffset] = useState(0)
   const swipe = useSwipe(direction => setLong(direction > 0))
+  const chartSwipe = useSwipe(direction => setChartOffset(value => Math.max(-18, Math.min(0, value + (direction > 0 ? -1 : 1)))))
   const current = asDate(today)
   function month(offset: number): Bucket {
     const date = new Date(current.getFullYear(), current.getMonth() + offset, 1)
@@ -64,7 +66,7 @@ export function History({ events, sessions, selfName, today, now, demo }: { even
   const seasonOffset = (current.getMonth() + 1) % 3
   const bars = Array.from({ length: 6 }, (_, index) => {
     const offset = index - 5
-    const dates = long ? Array.from({ length: 3 }, (_, i) => offset * 3 - seasonOffset + i).filter(value => value <= 0).map(month) : [month(offset)]
+    const dates = long ? Array.from({ length: 3 }, (_, i) => offset * 3 - seasonOffset + i + chartOffset * 3).filter(value => value <= 0).map(month) : [month(offset + chartOffset)]
     const first = dates[0]
     const season = first.month === 11 ? '冬' : ['春', '夏', '秋'][(first.month - 2) / 3]
     const label = long ? season : first.month + 1 + '月'
@@ -75,15 +77,15 @@ export function History({ events, sessions, selfName, today, now, demo }: { even
   return <div className="swipe-panel" {...swipe}>
     <div className="tabs compact history-switch" aria-label="表示期間"><button aria-pressed={!long} onClick={() => setLong(false)}>SHORT</button><button aria-pressed={long} onClick={() => setLong(true)}>LONG</button></div>
     <div className="stats">
-      <article className="card stat"><CalendarDays size={19}/><p>{long ? '今年の参加' : '今月の参加'}</p><strong>{summary.attended}回</strong>{!long && <Rank value={ranks.monthly}/>}</article>
-      <article className="card stat"><Target size={19}/><p>{long ? '今年の参加率' : '今月の参加率'}{!long && <span className="trend" aria-label={difference > 0 ? '先月より上昇' : difference < 0 ? '先月より低下' : '先月と同じ'}>{difference > 0 ? '↑ UP' : difference < 0 ? '↓ DOWN' : '–'}</span>}</p><strong>{percentage(summary.attended, summary.total)}%</strong></article>
-      <article className="card stat"><Layers size={19}/><p>累計参加</p><strong>{cumulative}回</strong><Rank value={ranks.cumulative}/></article>
+      <article className="card stat"><div className="stat-head"><CalendarDays size={19}/>{!long && <Rank value={ranks.monthly}/>}</div><p>{long ? '今年の参加' : '今月の参加'}</p><div className="stat-value"><strong>{summary.attended}回</strong></div></article>
+      <article className="card stat"><div className="stat-head"><Target size={19}/>{!long && <span className="trend" aria-label={difference > 0 ? '先月より上昇' : difference < 0 ? '先月より低下' : '先月と同じ'}>{difference > 0 ? '↑ UP' : difference < 0 ? '↓ DOWN' : '–'}</span>}</div><p>{long ? '今年の参加率' : '今月の参加率'}</p><div className="stat-value"><strong>{percentage(summary.attended, summary.total)}%</strong></div></article>
+      <article className="card stat"><div className="stat-head"><Layers size={19}/><Rank value={ranks.cumulative}/></div><p>累計参加</p><div className="stat-value"><strong>{cumulative}回</strong></div></article>
     </div>
-    <section className="card chart">
+    <section className="card chart" {...chartSwipe}>
       <div className="section-kicker"><Activity size={15}/> ATTENDANCE</div>
       <h2>{long ? '季節別の参加率' : '月別の参加率'}</h2>
-      <div className="chart-legend"><span><i/>自分</span><span><i/>サークル平均</span></div>
-      <div className="plot"><div className="axis">{[100,75,50,25,0].map(point => <span key={point}>{point}%</span>)}</div><div className="bars">{bars.map(({label, year, mine, average}) => <div className="bar-group" key={year + label} aria-label={year + '年' + label + ' 自分 ' + mine + '%、サークル平均 ' + average + '%'}><div className="bar-pair"><span title={'自分 ' + mine + '%'} style={{ height: mine + '%' }}/><span title={'サークル平均 ' + average + '%'} style={{ height: average + '%' }}/></div><small>{long ? <>{year}<br/>{label}</> : label}</small></div>)}</div></div>
+      <div key={`${long}-${chartOffset}`} className="chart-slider"><div className="chart-legend"><span><i/>自分</span><span><i/>サークル平均</span></div>
+      <div className="plot"><div className="axis">{[100,75,50,25,0].map(point => <span key={point}>{point}%</span>)}</div><div className="bars">{bars.map(({label, year, mine, average}) => <div className="bar-group" key={year + label} aria-label={year + '年' + label + ' 自分 ' + mine + '%、サークル平均 ' + average + '%'}><div className="bar-pair"><span title={'自分 ' + mine + '%'} style={{ height: mine + '%' }}/><span title={'サークル平均 ' + average + '%'} style={{ height: average + '%' }}/></div><small>{long ? <>{year}<br/>{label}</> : label}</small></div>)}</div></div></div>
       {long && <p className="muted">春 3〜5月、夏 6〜8月、秋 9〜11月、冬 12〜2月</p>}
       {demo && <p className="muted">サークル平均・順位・過去の一部にはサンプル記録を含みます。</p>}
     </section>

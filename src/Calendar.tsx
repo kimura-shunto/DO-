@@ -17,7 +17,15 @@ export function Calendar({ month, selected, today, now, events, admin, copies, o
   const pointer = useRef<{ x: number; y: number } | null>(null)
   const hold = useRef<number | undefined>(undefined)
   const [drag, setDrag] = useState<{ id: string; title: string; x: number; y: number; target?: string }>()
+  const [monthMotion, setMonthMotion] = useState<'next' | 'prev' | ''>('')
+  const dragEdge = useRef<{ direction: number; at: number } | null>(null)
   useEffect(() => () => window.clearTimeout(hold.current), [])
+  function changeMonth(amount: number) {
+    setMonthMotion(amount > 0 ? 'next' : 'prev')
+    dragEdge.current = { direction: amount, at: Date.now() }
+    onMonth(amount)
+    window.setTimeout(() => setMonthMotion(''), 460)
+  }
   const dateUnder = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLButtonElement>('button[data-date]')?.dataset.date
   const ignoreClick = useRef(false)
   const lastTouch = useRef<{ date: string; at: number } | undefined>(undefined)
@@ -28,11 +36,11 @@ export function Calendar({ month, selected, today, now, events, admin, copies, o
       <h2>{month.getFullYear()}年 <strong>{month.getMonth() + 1}</strong>月</h2>
       <div className="row controls">
         {onToday && <button className="secondary calendar-today" onClick={onToday}>今日</button>}
-        <button className="icon-button" aria-label="前の月" onClick={() => onMonth(-1)}><ChevronLeft size={19}/></button>
-        <button className="icon-button" aria-label="次の月" onClick={() => onMonth(1)}><ChevronRight size={19}/></button>
+        <button className="icon-button" aria-label="前の月" onClick={() => changeMonth(-1)}><ChevronLeft size={19}/></button>
+        <button className="icon-button" aria-label="次の月" onClick={() => changeMonth(1)}><ChevronRight size={19}/></button>
       </div>
     </div>
-    <div className="calendar-grid" onPointerDown={event => {
+    <div className={'calendar-grid ' + (monthMotion ? 'calendar-slide-' + monthMotion : '')} onPointerDown={event => {
       if (!event.isPrimary || event.button !== 0) return
       // 星の操作は日付セルの長押しコピー・スワイプ処理から切り離す。
       // ここで親ボタンが pointer capture すると、星のクリックが親へ吸われてしまう。
@@ -59,9 +67,23 @@ export function Calendar({ month, selected, today, now, events, admin, copies, o
       }
       const { clientX: x, clientY: y } = event
       const target = dateUnder(x, y)
+      // While holding a schedule, hovering the left/right edge moves to the
+      // adjacent month. The pointer can then be released on the new month's
+      // date cell to complete the copy.
+      if (drag && onDrop) {
+        const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+        const edge = Math.min(54, rect.width * .1)
+        const direction = x <= rect.left + edge ? -1 : x >= rect.right - edge ? 1 : 0
+        const now = Date.now()
+        if (!direction) dragEdge.current = null
+        else if (!dragEdge.current || dragEdge.current.direction !== direction || now - dragEdge.current.at > 700) {
+          changeMonth(direction)
+        }
+      }
       setDrag(previous => previous ? { ...previous, x, y, target } : previous)
     }} onPointerCancel={() => {
       pointer.current = null
+      dragEdge.current = null
       window.clearTimeout(hold.current)
       hold.current = undefined
       setDrag(undefined)
@@ -82,7 +104,7 @@ export function Calendar({ month, selected, today, now, events, admin, copies, o
         if (date) onDrop?.(drag.id, date)
       } else if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy)) {
         ignoreClick.current = true
-        onMonth(dx < 0 ? 1 : -1)
+        changeMonth(dx < 0 ? 1 : -1)
       } else if (event.pointerType === 'touch' && distance < 14 && date && onDoubleSelect) {
         const now = Date.now()
         if (lastTouch.current?.date === date && now - lastTouch.current.at < 330) {
@@ -120,7 +142,8 @@ export function Calendar({ month, selected, today, now, events, admin, copies, o
           onDoubleClick={onDoubleSelect ? () => { if (!ignoreClick.current) onDoubleSelect(key) } : undefined}
           onClick={event => { if (event.detail === 0 || !ignoreClick.current) onSelect(key); ignoreClick.current = false }}>
           <span className="day-number">{day.getDate()}</span>
-          {entry && entry.kind !== 'practice' && <span className="day-summary">{entry.kind === 'memo' ? entry.note : entry.title}</span>}
+          {/* Titles/notes stay in the detail panel so long text never changes
+              the height of a calendar cell. */}
           {entry?.kind === 'practice' && <span className="day-count"><UserRound size={12} aria-hidden="true"/>{entry.count + Number(entry.going)}</span>}
           {starVisible && <span className={'day-star ' + (starred ? 'active ' : '') + (starLocked ? 'past' : '')} role="img" aria-label={starred ? '参加予定あり' : '参加予定なし'} onPointerDown={event => event.stopPropagation()} onClick={event => {
             event.stopPropagation()
@@ -130,7 +153,7 @@ export function Calendar({ month, selected, today, now, events, admin, copies, o
               onStarBlocked?.(allPast ? 'past' : 'multiple')
             } else if (singleAction) onStar?.(singleAction)
           }}><Star size={15} fill={starred ? 'currentColor' : 'none'}/></span>}
-          {entries.length > 1 && <span className="day-overlap">他{entries.length - 1}件</span>}
+          {entries.length > 1 && <span className="day-overlap">{entries.length}件</span>}
         </button>
       })}
     </div>
@@ -153,7 +176,7 @@ export function ScheduleCard({ date, entries, self, signedIn, onOpen, onRsvp }: 
       const men = people.filter(person => person.gender === '男' || person.gender === '男子').length
       return <article className="agenda-event" key={event.id}>
       <span className={'kind ' + (event.kind === 'event' ? 'special' : 'practice')}>{event.kind === 'event' ? 'イベント' : '練習'}</span>
-      <h3>{event.title}</h3>
+      {event.kind === 'event' && <h3>{event.title}</h3>}
       <div className="event-meta"><span><Clock3/>{event.start} – {event.end}</span><span><MapPin/>{event.place}</span><span><Users/>{people.length}人（男：{men}　女：{people.length - men}）</span></div>
       <div className="agenda-actions"><button className={signedIn && event.going ? 'secondary' : 'primary'} onClick={() => onRsvp(event)}>{!signedIn ? 'ログインして参加する' : event.going ? '参加予定を取り消す' : '参加する'}</button><button className="secondary" onClick={() => onOpen(event)}>予定の詳細</button></div>
     </article> }) : <p className="empty">この日の予定はありません。</p>}

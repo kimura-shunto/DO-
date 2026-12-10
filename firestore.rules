@@ -22,6 +22,16 @@ service cloud.firestore {
       allow read, create, update, delete: if request.auth != null && request.auth.uid == userId;
     }
 
+    // Hash-only display-name index. It prevents two signed-in members in one
+    // community from claiming the same visible name without storing emails.
+    match /communities/{communityId}/memberNames/{nameHash} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
     // During the first production migration each authenticated community
     // member can read and update the feature document they use. The client
     // still keeps each feature in its own document to avoid unrelated data

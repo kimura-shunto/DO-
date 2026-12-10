@@ -1,0 +1,12 @@
+{
+  "name": "DO!",
+  "short_name": "DO!",
+  "description": "バスケットボールサークルの練習・参加・運営をまとめるアプリ",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f2f8fc",
+  "theme_color": "#2f7bb8",
+  "icons": [
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

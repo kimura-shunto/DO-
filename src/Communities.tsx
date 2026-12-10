@@ -6,9 +6,13 @@ export type Community = { id: string; name: string; password?: string; passwordH
 export type Profile = { name: string; gender: Person['gender']; year: string; position: string }
 export type Account = { profile: Profile; pin: string; email?: string; uid?: string }
 export const demoId = '10000001'
+// Only the first community is a local portfolio preset.  The larger
+// "同好会" entry is bootstrapped into Firestore the first time its creator
+// registers an account, so it behaves like a normal cloud community.
+export const presetCommunityIds = new Set([demoId])
 export const demoCommunities: Community[] = [
-  { id: demoId, name: 'バス同', password: 'basudo', memberCount: 32 },
-  { id: '10000002', name: '週末バスケクラブ', password: 'weekend', memberCount: 18 }
+  { id: demoId, name: 'デモ', password: 'basudo', memberCount: 64 },
+  { id: '10000002', name: '同好会', password: 'weekend', memberCount: 150 }
 ]
 export const demoProfile: Profile = { name: '青木 晴', gender: '男', year: 'B2', position: 'ガード' }
 

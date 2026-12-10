@@ -52,6 +52,10 @@ h3 { font-size: 1rem; font-weight: 800; }
 .danger { color: #9a2743; background: #ffedf1; }
 .full { width: 100%; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 4px; touch-action: pan-y; user-select: none; }
+.calendar-slide-next { animation: calendar-slide-next .46s cubic-bezier(.22,.72,.22,1); }
+.calendar-slide-prev { animation: calendar-slide-prev .46s cubic-bezier(.22,.72,.22,1); }
+@keyframes calendar-slide-next { from { opacity: .25; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes calendar-slide-prev { from { opacity: .25; transform: translateX(-28px); } to { opacity: 1; transform: translateX(0); } }
 .weekday { text-align: center; color: var(--muted); font-size: .75rem; padding: 5px 0; font-weight: 750; }
 .weekday:first-child { color: #a14357; }
 .weekday:nth-child(7) { color: #3d5d9c; }
@@ -114,15 +118,19 @@ h3 { font-size: 1rem; font-weight: 800; }
 .roster { touch-action: pan-y; }
 .matches { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .875rem; }
 .matches th, .matches td { padding: 7px; text-align: left; border-bottom: 1px solid var(--line); }
-.matches th:first-child { width: 60px; }
+.matches th:first-child { width: 72px; }
 .stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-bottom: 14px; }
-.stat { padding: 16px; }
+.stat { padding: 16px; display: flex; flex-direction: column; min-width: 0; }
+.stat-head { display: flex; align-items: flex-start; justify-content: space-between; min-height: 28px; }
 .stat svg { color: var(--blue); }
 .stat p { color: var(--muted); font-size: .875rem; margin: 6px 0 1px; }
-.stat strong { font-size: clamp(1.35rem, 4vw, 2rem); }
+.stat-value { display: flex; align-items: flex-end; min-height: 2.55rem; }
+.stat strong { font-size: clamp(1.35rem, 4vw, 2rem); white-space: nowrap; }
 .chart-legend { display: flex; gap: 14px; font-size: .8rem; margin: 13px 0; color: var(--muted); }
 .chart-legend i { color: #137fbc; }
 .chart-legend span + span i { color: #8e9aa5; }
+.chart-slider { animation: chart-slide .38s cubic-bezier(.22,.72,.22,1); }
+@keyframes chart-slide { from { opacity: .45; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
 .plot { display: flex; gap: 7px; height: 213px; margin-bottom: 13px; }
 .axis { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 20px; text-align: right; color: var(--muted); font-size: .75rem; }
 .bars { display: flex; justify-content: space-around; flex: 1; background: repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px 25%) 0 5px / 100% calc(100% - 43px) no-repeat; }
@@ -181,6 +189,9 @@ textarea { min-height: 92px; resize: vertical; }
   .team-controls .segmented-control { width: 100%; justify-content: space-between; }
   .team-controls .segmented-control button { flex: 1 1 0; }
   .team-controls label { min-width: 0; }
+  .team-controls { grid-template-columns: minmax(0,1fr) minmax(64px,auto) minmax(64px,auto); }
+  .team-controls .segmented-control[aria-label="混合・別"], .team-controls .segmented-control[aria-label="男子・女子"] { grid-column: span 3; }
+  .team-controls .team-count-field, .team-controls .court-count-field { width: auto; }
 }
 @media (max-width: 365px) {
   .demo-pill { padding-inline: 5px; }
@@ -207,9 +218,8 @@ textarea { min-height: 92px; resize: vertical; }
 .day.selected { box-shadow: inset 0 0 0 2px #0876af; }
 .day-number { font-size: .875rem; font-weight: 750; }
 .current .day-number { color: #005983; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
-.day-summary { box-sizing: border-box; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; max-width: 100%; font-size: .72rem; line-height: 1.18; font-weight: 750; padding-top: 2px; }
-.day:is(.event-open, .event-going) .day-summary { -webkit-line-clamp: 3; }
-.day-overlap { font-size: .66rem; line-height: 1.18; padding-top: 2px; font-weight: 700; }
+.day-summary { display: none; }
+.day-overlap { font-size: .72rem; line-height: 1.18; padding-top: 5px; font-weight: 800; }
 /* Calendar cells and their legend use the same status colors. */
 .practice-ended { --day-fill: #c6cdd4; --day-ink: #394b5b; }
 .practice-open { --day-fill: #c8eafb; --day-ink: #165d80; }
@@ -221,7 +231,7 @@ textarea { min-height: 92px; resize: vertical; }
 .legend i { background: var(--day-fill); border: 1px solid color-mix(in srgb, var(--day-ink) 35%, var(--day-fill)); }
 .day-count { display: inline-flex; align-items: center; gap: 2px; font-size: .72rem; font-weight: 750; padding-top: 2px; }
 .day-count svg { flex: none; }
-.day-star { position: absolute; top: 5px; right: 5px; z-index: 2; display: grid; place-items: center; color: #e7a817; cursor: pointer; }
+.day-star { position: absolute; top: 7px; right: 5px; z-index: 2; display: grid; place-items: center; width: 24px; min-height: 24px; color: #e7a817; cursor: pointer; }
 .day-star.past { color: #e7a817; cursor: default; }
 .agenda-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .agenda-actions > button { flex: 1 1 auto; white-space: nowrap; }
@@ -256,13 +266,12 @@ textarea { min-height: 92px; resize: vertical; }
 .gear-card h3 { display: flex; align-items: center; gap: 5px; }
 .gear-card h3 svg { flex: none; color: var(--blue); }
 @media (max-width: 760px) {
-  .day { min-height: 67px; padding: 5px 2px; }
-  .day-summary { font-size: .67rem; }
-  .day-overlap { font-size: .62rem; }
+.day { min-height: 88px; padding: 7px 3px; }
+.day-overlap { font-size: .68rem; }
 }
 @media (max-width: 460px) {
   .gear-grid { grid-template-columns: minmax(0,1fr); }
-  .day { min-height: 63px; }
+  .day { min-height: 84px; }
 }
 
 .calendar-head h2 { margin: 0; }
@@ -292,9 +301,17 @@ textarea { min-height: 92px; resize: vertical; }
 }
 .drag-preview svg { flex: none; }
 .drag-preview span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.matches th:last-child, .matches td:last-child { width: 58px; text-align: center; }
+.matches .match-check { width: 58px; text-align: center; }
 .matches input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); }
 .matches .match-done td, .matches .match-done th { color: var(--muted); text-decoration: line-through; }
+.match-games { display: grid; gap: 6px; }
+.match-game { min-height: 37px; display: flex; align-items: center; padding: 6px 9px; border-radius: 9px; font-weight: 750; }
+.match-game.match-men { background: #e2f1ff; color: #1c5e95; }
+.match-game.match-women { background: #ffe5ea; color: #a7445c; }
+.match-game.match-mixed { background: #eef4f7; color: var(--ink); }
+.matches .match-editor { min-height: 28px; }
+.matches .match-editor input { width: 3.5em; min-height: 31px; padding-inline: 5px; }
+.matches .match-editor select { width: auto; min-height: 31px; padding: 4px 6px; font-size: .78rem; }
 .match-progress { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .match-rule-note { margin: 10px 0 0; }
 .match-progress h3 { margin-bottom: 2px; }
@@ -323,6 +340,8 @@ textarea { min-height: 92px; resize: vertical; }
 .segmented-control .form-label { padding: 0 6px; color: var(--muted); font-size: .82rem; font-weight: 700; }
 .segmented-control button { border: 0; border-radius: 8px; padding: 8px 12px; background: transparent; color: var(--ink); font-weight: 700; }
 .segmented-control button.selected { background: var(--blue); color: white; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.team-count-field, .court-count-field { width: 64px; }
 .team-gender-switch { margin-bottom: 14px; }
 .match-editor { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .match-part { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

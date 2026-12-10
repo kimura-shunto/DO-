@@ -4,12 +4,12 @@ import { CalendarDays, ChevronDown, ChevronRight, CircleHelp, Clock3, Copy, Hous
 import { Calendar, ScheduleCard } from './Calendar'
 import { Today } from './Today'
 import { History } from './History'
-import { CommunityPicker, ProfileFields, demoCommunities, demoId, demoProfile, newCommunityId, readProfile, type Account, type Community } from './Communities'
+import { CommunityPicker, ProfileFields, demoCommunities, demoId, demoProfile, newCommunityId, presetCommunityIds, readProfile, type Account, type Community } from './Communities'
 import { Manual, defaultManual, type ManualItem } from './Manual'
 import { Basketball, ClubMark, OpenBook } from './icons'
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, updatePassword } from 'firebase/auth'
-import { createCommunityDirectory, firebaseAuth, firebaseConfigured, hashSecret, loadCommunityDirectory, loadMemberProfile, saveAdminConfig, saveCommunityState, saveMemberProfile, subscribeAdminConfig, subscribeCommunityState, updateCommunityDirectory, type AdminConfig } from './firebase'
-import { addPerson, asDate, dateKey, demoSession, emptySession, initialNews, japanDate, japanTime, newSchedule, plannedPeople, schedules, shiftDay, shortDate, uid, type NewsItem, type Person, type Schedule, type Session } from './model'
+import { createCommunityDirectory, deleteMemberProfile, firebaseAuth, firebaseConfigured, hashSecret, loadCommunityDirectory, loadCommunityState, loadMemberProfile, releaseMemberName, reserveMemberName, saveAdminConfig, saveCommunityState, saveMemberProfile, subscribeAdminConfig, subscribeCommunityState, updateCommunityDirectory, type AdminConfig } from './firebase'
+import { addPerson, asDate, communitySchedules, communitySession, dateKey, demoSession, emptySession, initialNews, japanDate, japanTime, newSchedule, plannedPeople, schedules, shiftDay, shortDate, uid, type NewsItem, type Person, type Schedule, type Session } from './model'
 import '@fontsource-variable/noto-sans-jp'
 import './style.css'
 
@@ -17,6 +17,19 @@ type Overlay = 'menu' | 'detail' | 'edit' | 'copy' | 'news' | 'post' | 'profile'
 type Gear = { id: string; name: string; holder: string; date: string; status: '確認待ち' | '持ち主を募集中' | '保管中'; checked?: string }
 type PinResetRequest = { id: string; userName: string; userUid?: string; email?: string; requestedAt: string; status: 'pending' | 'approved' | 'denied' | 'completed'; resolvedAt?: string }
 type RatingResponse = { id: string; period: string; value: number; year: string; gender: string; date: string; respondentId: string }
+const demoGear: Gear[] = [
+  { id: 'gear-first-aid', name: '救急バッグ', holder: '運営', date: '2026-12-01', status: '保管中' },
+  { id: 'gear-ball-7-a', name: 'ボール（7号） A袋', holder: '佐々木 蓮', date: '2026-12-06', status: '確認待ち' },
+  { id: 'gear-ball-7-b', name: 'ボール（7号） B袋', holder: '山田 琉生', date: '2026-12-06', status: '確認待ち' },
+  { id: 'gear-ball-7-c', name: 'ボール（7号） C袋', holder: '', date: '2026-12-06', status: '持ち主を募集中' },
+  { id: 'gear-ball-6-a', name: 'ボール（6号） A袋', holder: '林 翔太', date: '2026-12-06', status: '確認待ち' },
+  { id: 'gear-ball-6-b', name: 'ボール（6号） B袋', holder: '', date: '2026-12-06', status: '保管中' },
+  { id: 'gear-bibs', name: 'ビブス', holder: '運営', date: '2026-12-01', status: '保管中' }
+]
+const demoRatings: RatingResponse[] = [
+  ...[5, 4, 4, 5, 3, 4, 5, 4].map((value, index) => ({ id: 'demo-rating-nov-' + index, period: '2026-11', value, year: ['B1', 'B2', 'B3', 'B4', 'M1', 'M2', 'B2', 'B3'][index], gender: index % 3 === 0 ? '女' : '男', date: '2026-11-30', respondentId: 'demo-' + index })),
+  ...[4, 5, 4, 3, 4, 5].map((value, index) => ({ id: 'demo-rating-sep-' + index, period: '2026-09', value, year: ['B1', 'B2', 'B3', 'B4', 'M1', 'M2'][index], gender: index % 2 ? '男' : '女', date: '2026-09-30', respondentId: 'demo-old-' + index }))
+]
 const pages = [{ id: 'TOP', label: 'ホーム', icon: House }, { id: 'TODAY', label: '今日の練習', icon: Basketball }, { id: 'HISTORY', label: '参加履歴', icon: OpenBook }, { id: 'MANUAL', label: '運営マニュアル', icon: OpenBook }] as const
 type Page = typeof pages[number]['id']
 const titleMap: Record<Overlay, string> = { menu: 'メニュー', detail: '予定の詳細', edit: '練習・イベントの登録', copy: '予定をコピー', news: 'お知らせ', post: 'NEWSを編集', profile: 'プロフィール', gear: '備品管理', rating: '運営評価', feedback: '匿名問い合わせ', community: 'コミュニティを選択', 'switch-community': 'コミュニティを切り替える', account: 'アカウント', reset: 'PINの再設定', withdraw: '退会の確認', 'gear-reminder': '備品の持ち帰り確認', 'survey-reminder': '運営評価のお願い', 'admin-auth': '管理者認証', 'admin-password': '管理者パスワードの変更', 'community-name': 'コミュニティ設定' }
@@ -124,7 +137,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
     if (!this.state.error) return this.props.children
     return <main className="app-crash" role="alert">
       <div className="app-crash-card">
-        <p className="section-kicker">BasuDO</p>
+        <p className="section-kicker">DO!</p>
         <h1>画面の読み込みに失敗しました</h1>
         <p>通信ではなく、アプリの表示処理でエラーが発生しています。下のエラーをそのまま送ってください。</p>
         <pre>{this.state.error.message || String(this.state.error)}</pre>
@@ -146,8 +159,24 @@ function App() {
   // editable and must never be used as a lookup key (two communities may
   // intentionally have the same name).
   const active = communities.find(item => item.id === savedId)
-  const demoCommunity = active?.id === demoId
+  const demoCommunity = Boolean(active?.id && presetCommunityIds.has(active.id))
   const scope = workspaceScope(active?.id)
+  useEffect(() => {
+    // Upgrade the built-in portfolio presets once for browsers that already
+    // had the older “バス同” sample cached in localStorage.
+    const marker = 'preset-data-v3'
+    if (readStored<boolean>(marker, false)) return
+    setCommunities(items => {
+      const merged = [...items]
+      for (const preset of demoCommunities) {
+        const index = merged.findIndex(item => item.id === preset.id)
+        if (index < 0) merged.push(preset)
+        else if (preset.id === demoId || preset.id === '10000002') merged[index] = { ...merged[index], name: preset.name, memberCount: preset.memberCount }
+      }
+      return merged
+    })
+    try { localStorage.setItem('basudo-v1:' + marker, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
+  }, [setCommunities])
   async function findRemoteCommunity(id: string): Promise<Community | null> {
     if (!firebaseConfigured) return null
     const remote = await loadCommunityDirectory(id)
@@ -208,17 +237,38 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
   const [accountSession, setAccountSession] = useStored(scope + ':account-session', false)
   const cloudCommunityId = firebaseConfigured && !demoCommunity && accountSession && active?.id ? active.id : undefined
   const cloudState = (key: string): CloudStateTarget | undefined => cloudCommunityId ? { communityId: cloudCommunityId, key } : undefined
-  const [events, setEvents] = useStored(scope + ':events', demoCommunity ? schedules : [], undefined, cloudState('events'))
-  const [news, setNews] = useStored(scope + ':news', demoCommunity ? initialNews : [], undefined, cloudState('news'))
-  const [sessions, setSessions] = useStored<Record<string, Session>>(scope + ':sessions', demoCommunity ? { 'practice-0': demoSession } : {}, undefined, cloudState('sessions'))
-  const [gear, setGear] = useStored<Gear[]>(scope + ':gear', [], undefined, cloudState('gear'))
+  const presetEvents = scope === 'second' ? communitySchedules : schedules
+  const presetSession = scope === 'second' ? communitySession : demoSession
+  const presetScope = demoCommunity ? scope + '-v2' : scope
+  const seededCommunity = demoCommunity || scope === 'second'
+  const [events, setEvents] = useStored(presetScope + ':events', seededCommunity ? presetEvents : [], undefined, cloudState('events'))
+  const [news, setNews] = useStored(presetScope + ':news', seededCommunity ? initialNews : [], undefined, cloudState('news'))
+  const [sessions, setSessions] = useStored<Record<string, Session>>(presetScope + ':sessions', seededCommunity ? { [presetEvents.find(event => event.kind === 'practice')?.id ?? 'practice-0']: presetSession } : {}, undefined, cloudState('sessions'))
+  const [gear, setGear] = useStored<Gear[]>(scope + ':gear', seededCommunity ? demoGear : [], undefined, cloudState('gear'))
   // Every community starts with the app's core operating guide. Community
   // specific additions/deletions are then persisted independently.
   const [manualItems, setManualItems] = useStored<ManualItem[]>(scope + ':manual', defaultManual, undefined, cloudState('manual'))
   const [inquiries, setInquiries] = useStored<{ id: string; text: string; date: string }[]>(scope + ':inquiries', [], undefined, cloudState('inquiries'))
   const [dismissed, setDismissed] = useState<string[]>([])
-  const [ratings, setRatings] = useStored<RatingResponse[]>(scope + ':ratings', readRatingResponses(scope + ':ratings'), value => Array.isArray(value) ? value as RatingResponse[] : readRatingResponses(scope + ':ratings'), cloudState('ratings'))
+  const [ratings, setRatings] = useStored<RatingResponse[]>(scope + ':ratings', seededCommunity ? demoRatings : readRatingResponses(scope + ':ratings'), value => Array.isArray(value) ? value as RatingResponse[] : readRatingResponses(scope + ':ratings'), cloudState('ratings'))
   const [ratingRespondentId] = useStored<string>(scope + ':rating-respondent', uid())
+  useEffect(() => {
+    // Existing browsers may already have an older local demo saved. Add the
+    // richer equipment and evaluation examples once without overwriting any
+    // edits the user has made to those records.
+    if (!demoCommunity) return
+    const markerKey = scope + ':demo-seed-v2'
+    if (readStored<boolean>(markerKey, false)) return
+    setGear(items => {
+      const existing = new Set(items.map(item => item.id))
+      return [...items, ...demoGear.filter(item => !existing.has(item.id))]
+    })
+    setRatings(items => {
+      const existing = new Set(items.map(item => item.id))
+      return [...items, ...demoRatings.filter(item => !existing.has(item.id))]
+    })
+    try { localStorage.setItem('basudo-v1:' + markerKey, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
+  }, [demoCommunity, scope, setGear, setRatings])
   const [accountFlow, setAccountFlow] = useState<'register' | 'login'>(account ? 'login' : 'register')
   const signedIn = !!account && accountSession
   // Keep the demo community reproducible for portfolio reviews; real
@@ -484,6 +534,7 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
         ...value, attendees: value.attendees?.filter(name => name !== profile.name), people: value.people.filter(person => person.id !== 'me')
       }])))
       if (profile.name) setGear(gear.map(item => item.holder === profile.name ? { ...item, holder: '', status: '持ち主を募集中' } : item))
+      if (!demoCommunity && active?.id && account?.uid) await releaseMemberName(active.id, account.uid, profile.name).catch(error => console.warn('[BasuDO] member name release skipped', error))
     }
     setAccountSession(false)
     exit(permanently)
@@ -523,6 +574,11 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
       } else {
         const next = readProfile(data)
         if (!next.name || !/^[0-9]{6,8}$/.test(pin)) { setError(firebaseConfigured ? '名前と6〜8桁のPINを入力してください。' : '名前と4〜8桁のPINを入力してください。'); return }
+        const duplicateName = Object.values(sessions).some(value => value.people.some(person => person.name.trim() === next.name))
+        if (duplicateName) {
+          setError('同じコミュニティに同じ名前のメンバーがいます。名字や（区別）を付けてください。')
+          return
+        }
         if (firebaseAuth) {
           if (!email) { setError('メールアドレスを入力してください。'); return }
           const credential = await (async () => {
@@ -535,7 +591,43 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
               throw caught
             }
           })()
-          await saveMemberProfile(active?.id ?? scope, credential.user.uid, next)
+          if (firebaseConfigured && active?.id) {
+            await saveMemberProfile(active.id, credential.user.uid, next)
+            const reserved = await reserveMemberName(active.id, credential.user.uid, next.name)
+            if (!reserved) {
+              await deleteMemberProfile(active.id, credential.user.uid).catch(error => console.warn('[BasuDO] duplicate profile cleanup skipped', error))
+              setError('同じコミュニティに同じ名前のメンバーがいます。名字や（区別）を付けてください。')
+              return
+            }
+          }
+          // A community can be created before the creator registers an
+          // account. Publish its ID directory entry at the first account
+          // registration so other devices can find it by ID.
+          if (!demoCommunity && active?.id && active.password) {
+            const created = await createCommunityDirectory(active.id, {
+              name: active.name,
+              passwordHash: await hashSecret(active.password),
+              memberCount: active.memberCount ?? 0,
+              createdBy: credential.user.uid
+            }).catch(error => { console.warn('[BasuDO] delayed community directory create skipped', error); return false })
+            // "同好会" is a real cloud community, not a second local demo.
+            // Seed only missing documents so an existing community is never
+            // overwritten when a later member joins.
+            if (active.id === '10000002') {
+              const firstPractice = communitySchedules.find(item => item.kind === 'practice')
+              const seed = [
+                ['events', communitySchedules],
+                ['sessions', firstPractice ? { [firstPractice.id]: communitySession } : {}],
+                ['news', initialNews],
+                ['gear', demoGear],
+                ['ratings', demoRatings],
+                ['manual', defaultManual]
+              ] as const
+              await Promise.all(seed.map(async ([key, value]) => {
+                if (await loadCommunityState(active.id, key) === null) await saveCommunityState(active.id, key, value)
+              })).catch(error => console.warn('[BasuDO] cloud community seed skipped', error))
+            }
+          }
           setAccount({ profile: next, pin: '', email, uid: credential.user.uid })
         } else setAccount({ profile: next, pin })
       }
@@ -733,10 +825,18 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
         if (!name) { setError('名前を入力してください。'); return }
         if (!account || !signedIn) return
         const nextProfile = readProfile(data)
+        const duplicateLocal = Object.values(sessions).some(value => value.people.some(person => person.name.trim() === nextProfile.name && person.name.trim() !== profile.name))
+        if (duplicateLocal) { setError('同じコミュニティに同じ名前のメンバーがいます。名字や（区別）を付けてください。'); return }
+        const renamed = nextProfile.name !== profile.name && firebaseConfigured && active?.id && account.uid
+        if (renamed && active?.id && account.uid) {
+          const reserved = await reserveMemberName(active.id, account.uid, nextProfile.name)
+          if (!reserved) { setError('同じコミュニティに同じ名前のメンバーがいます。名字や（区別）を付けてください。'); return }
+        }
         if (firebaseAuth && account.uid && active?.id) {
           try { await saveMemberProfile(active.id, account.uid, nextProfile) }
           catch (caught) { setError(firebaseErrorCode(caught) === 'permission-denied' ? 'プロフィール保存がFirestoreのルールで拒否されました。Rulesを公開済みか確認してください。' : 'プロフィールの保存に失敗しました。'); return }
         }
+        if (renamed && active?.id && account.uid) await releaseMemberName(active.id, account.uid, profile.name).catch(error => console.warn('[BasuDO] previous member name release skipped', error))
         setAccount({ ...account, profile: nextProfile })
         setGear(gear.map(item => item.holder === profile.name ? { ...item, holder: name } : item))
         setSessions(items => Object.fromEntries(Object.entries(items).map(([id, value]) => [id, { ...value, attendees: value.attendees?.map(attendee => attendee === profile.name ? name : attendee), people: value.people.map(person => person.id === 'me' ? { ...person, name } : person) }])))
