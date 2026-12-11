@@ -18,7 +18,11 @@ export type Match = { a: string; b: string; done?: boolean }
 export type Session = { people: Person[]; attendees?: string[]; mode: '男' | '女' | '男女混合' | '男女別' | '男子' | '女子'; teams: number; maleTeams?: number; femaleTeams?: number; courts?: number; draft: Match[]; published: Match[] }
 export const japanDate = (date: Date) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 export const japanTime = (date: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit' }).format(date)
-export const demoDate = japanDate(new Date())
+// The demo is intentionally anchored to fixed dates so screenshots and
+// walkthroughs keep showing the same state even as real time passes. The
+// second date is used by the demo date switch to show an empty day.
+export const demoDate = '2026-12-10'
+export const demoEmptyDate = '2026-12-11'
 export function shiftDay(date: string, days: number) {
   const value = asDate(date)
   value.setDate(value.getDate() + days)

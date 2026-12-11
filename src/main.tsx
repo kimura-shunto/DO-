@@ -9,7 +9,7 @@ import { Manual, defaultManual, type ManualItem } from './Manual'
 import { Basketball, ClubMark, OpenBook } from './icons'
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, updatePassword } from 'firebase/auth'
 import { createCommunityDirectory, deleteMemberProfile, firebaseAuth, firebaseConfigured, hashSecret, loadCommunityDirectory, loadCommunityState, loadMemberProfile, releaseMemberName, reserveMemberName, saveAdminConfig, saveCommunityState, saveMemberProfile, subscribeAdminConfig, subscribeCommunityState, updateCommunityDirectory, type AdminConfig } from './firebase'
-import { addPerson, asDate, communitySchedules, communitySession, dateKey, demoSession, emptySession, initialNews, japanDate, japanTime, newSchedule, plannedPeople, schedules, shiftDay, shortDate, uid, type NewsItem, type Person, type Schedule, type Session } from './model'
+import { addPerson, asDate, communitySchedules, communitySession, dateKey, demoDate, demoEmptyDate, demoSession, emptySession, initialNews, japanDate, japanTime, newSchedule, plannedPeople, schedules, shiftDay, shortDate, uid, type NewsItem, type Person, type Schedule, type Session } from './model'
 import '@fontsource-variable/noto-sans-jp'
 import './style.css'
 
@@ -269,6 +269,27 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
     })
     try { localStorage.setItem('basudo-v1:' + markerKey, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
   }, [demoCommunity, scope, setGear, setRatings])
+  useEffect(() => {
+    // Older demo data was generated relative to the real clock. Move the
+    // built-in records to the fixed demo dates once, while keeping any edits
+    // made to their titles, places, or counts.
+    if (!demoCommunity) return
+    const markerKey = scope + ':demo-fixed-date-v1'
+    if (readStored<boolean>(markerKey, false)) return
+    const seededEventIds = new Set(presetEvents.map(item => item.id))
+    setEvents(items => {
+      const existing = new Map(items.filter(item => seededEventIds.has(item.id)).map(item => [item.id, item]))
+      const seeds = presetEvents.map(seed => ({ ...seed, ...(existing.get(seed.id) ?? {}), date: seed.date }))
+      return [...items.filter(item => !seededEventIds.has(item.id)), ...seeds]
+    })
+    const seededNewsIds = new Set(initialNews.map(item => item.id))
+    setNews(items => {
+      const existing = new Map(items.filter(item => seededNewsIds.has(item.id)).map(item => [item.id, item]))
+      const seeds = initialNews.map(seed => ({ ...seed, ...(existing.get(seed.id) ?? {}), date: seed.date }))
+      return [...items.filter(item => !seededNewsIds.has(item.id)), ...seeds]
+    })
+    try { localStorage.setItem('basudo-v1:' + markerKey, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
+  }, [demoCommunity, presetEvents, scope, setEvents, setNews])
   const [accountFlow, setAccountFlow] = useState<'register' | 'login'>(account ? 'login' : 'register')
   const signedIn = !!account && accountSession
   // Keep the demo community reproducible for portfolio reviews; real
@@ -284,9 +305,12 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
   const adminMemberId = account?.uid ?? profile.name
   const [communityNameDraft, setCommunityNameDraft] = useState(active?.name ?? '')
   const [pinResetRequests, setPinResetRequests] = useStored<PinResetRequest[]>(scope + ':pin-reset', readPinResetRequests(scope + ':pin-reset', profile.name), value => Array.isArray(value) ? value as PinResetRequest[] : readPinResetRequests(scope + ':pin-reset', profile.name), cloudState('pin-reset'))
+  const [demoDateMode, setDemoDateMode] = useStored<'practice' | 'empty'>('demo-date-mode', 'practice', value => value === 'empty' ? 'empty' : 'practice')
   const [demoClock, setDemoClock] = useStored('demo-check-in-hour', false)
   const [clock, setClock] = useState(new Date())
-  const [selected, setSelected] = useState(() => japanDate(clock))
+  const demoToday = demoDateMode === 'practice' ? demoDate : demoEmptyDate
+  const initialToday = demoCommunity ? demoToday : japanDate(clock)
+  const [selected, setSelected] = useState(initialToday)
   const [month, setMonth] = useState(() => asDate(selected))
   const [eventId, setEventId] = useState('')
   const [activePractice, setActivePractice] = useState('')
@@ -303,7 +327,7 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
   const [newGearName, setNewGearName] = useState('')
   const [feedback, setFeedback] = useState('')
   const now = demoClock ? '19:10' : japanTime(clock)
-  const today = japanDate(clock)
+  const today = demoCommunity ? demoToday : japanDate(clock)
   const self = { id: signedIn ? 'me' : 'visitor', name: profile.name, gender: profile.gender }
   const todayEvents = events.filter(event => event.kind === 'practice' && event.date === today).sort((a,b) => a.start.localeCompare(b.start))
   const practice = todayEvents.find(event => event.id === activePractice) ?? todayEvents.find(event => now >= event.start && now <= event.end) ?? todayEvents[0]
@@ -329,6 +353,14 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
     const timer = window.setInterval(() => setClock(new Date()), 15000)
     return () => window.clearInterval(timer)
   }, [])
+  useEffect(() => {
+    if (!demoCommunity) return
+    setSelected(demoToday)
+    setMonth(asDate(demoToday))
+    setCopyMonth(asDate(demoToday))
+    setEventId('')
+    setActivePractice('')
+  }, [demoCommunity, demoToday])
   useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 3500)
@@ -749,7 +781,7 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
         <button onClick={() => navigate('MANUAL')}><OpenBook size={19}/>マニュアル<ChevronRight size={16}/></button>
         <p className="muted">コミュニティID <strong>{active?.id}</strong></p>
         {signedIn && <div className="menu-settings"><div className="section-kicker"><Settings2 size={16}/> 管理者設定</div>{admin ? <><p>現在、管理者として操作中です。</p><button className="secondary" onClick={() => { setCommunityNameDraft(community ?? ''); open('community-name') }}>コミュニティ名を変更</button>{adminMembers.length >= 2 ? <><button className="secondary" onClick={() => open('admin-password')}>管理者パスワードを変更</button><button className="text-button" onClick={relinquishAdmin}>管理者を終了</button></> : <p className="muted">管理者が1人のため、管理者を終了できません。先に別の管理者を追加してください。</p>}</> : <button className="secondary" onClick={() => open('admin-auth')}>管理者になる</button>}</div>}
-        {signedIn && demoCommunity && <div className="menu-settings"><div className="section-kicker"><Settings2 size={16}/> デモ設定</div><label className="check"><input type="checkbox" checked={demoClock} onChange={e => setDemoClock(e.target.checked)}/>チェックインのデモ時刻（本日 19:10）</label></div>}
+        {demoCommunity && <div className="menu-settings"><div className="section-kicker"><Settings2 size={16}/> デモ設定</div><div className="section-kicker demo-date-label"><CalendarDays size={15}/> デモ日付</div><div className="segmented-control demo-date-switch"><button className={demoDateMode === 'practice' ? 'selected' : ''} onClick={() => setDemoDateMode('practice')}>練習あり</button><button className={demoDateMode === 'empty' ? 'selected' : ''} onClick={() => setDemoDateMode('empty')}>練習なし</button></div><small className="muted">{shortDate(demoToday)}（固定表示）</small><label className="check"><input type="checkbox" checked={demoClock} onChange={e => setDemoClock(e.target.checked)}/>チェックインのデモ時刻（19:10）</label></div>}
         {admin && pendingPinResetRequests.length > 0 && <div className="menu-settings pin-reset-request"><div className="section-kicker"><CircleHelp size={16}/> PIN再設定申請（{pendingPinResetRequests.length}件）</div>{pendingPinResetRequests.map(request => <div className="pin-reset-row" key={request.id}><div><strong>{request.userName}</strong><small className="muted">申請日 {request.requestedAt}</small></div><div className="row wrap"><button className="secondary" onClick={() => setPinResetRequests(items => items.map(item => item.id === request.id ? { ...item, status: 'approved', resolvedAt: today } : item))}>許可</button><button className="danger" onClick={() => setPinResetRequests(items => items.map(item => item.id === request.id ? { ...item, status: 'denied', resolvedAt: today } : item))}>却下</button></div></div>)}<p className="muted">本人確認後に許可してください。心当たりがなければ却下します。</p></div>}
         {signedIn ? <button onClick={() => { setAccountSession(false); navigate('TOP') }}><UserRound size={19}/>アカウントからログアウト</button> : <button onClick={() => open('account')}><UserRound size={19}/>{account ? 'アカウントにログイン' : 'アカウント登録'}</button>}
         <button onClick={() => leave(false)}><LogOut size={19}/>コミュニティからログアウト<ChevronRight size={16}/></button>

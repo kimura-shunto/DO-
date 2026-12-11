@@ -161,6 +161,10 @@ textarea { min-height: 92px; resize: vertical; }
 .community-id { color: var(--muted); font-size: .72rem; font-weight: 600; }
 .community-count { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--muted); font-size: .78rem; white-space: nowrap; }
 .menu-settings { border-radius: 11px; background: #f0f8fe; padding: 12px; margin: 6px 0; }
+.demo-date-label { margin-top: 10px; }
+.demo-date-switch { width: 100%; box-sizing: border-box; }
+.demo-date-switch button { flex: 1 1 0; }
+.menu-settings > small { display: block; margin-top: 5px; }
 .stars { display: flex; gap: 4px; }
 .stars button { color: #8d530d; display: grid; place-items: center; width: 43px; height: 43px; border-radius: 9px; background: #fff5e5; }
 .text-button { text-align: left; color: #075e91; font-weight: 750; font-size: .875rem; min-height: 36px; }
@@ -231,8 +235,9 @@ textarea { min-height: 92px; resize: vertical; }
 .legend i { background: var(--day-fill); border: 1px solid color-mix(in srgb, var(--day-ink) 35%, var(--day-fill)); }
 .day-count { display: inline-flex; align-items: center; gap: 2px; font-size: .72rem; font-weight: 750; padding-top: 2px; }
 .day-count svg { flex: none; }
-.day-star { position: absolute; top: 7px; right: 5px; z-index: 2; display: grid; place-items: center; width: 24px; min-height: 24px; color: #e7a817; cursor: pointer; }
-.day-star.past { color: #e7a817; cursor: default; }
+.day-star { position: absolute; right: 3px; bottom: 3px; z-index: 2; display: grid; place-items: center; width: 24px; min-height: 24px; color: #cf5866; cursor: pointer; }
+.day-star.past { color: #cf5866; cursor: default; }
+.day-star.active { color: #d9364f; }
 .agenda-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .agenda-actions > button { flex: 1 1 auto; white-space: nowrap; }
 .participants h4 { font-weight: 800; margin-bottom: 7px; }
@@ -278,7 +283,7 @@ textarea { min-height: 92px; resize: vertical; }
 .calendar-head .controls { gap: 4px; }
 .calendar-today { min-height: 44px; }
 .calendar .day { padding-inline: 4px; }
-.calendar .day-number { display: grid; place-items: center; width: 24px; min-height: 24px; line-height: 1; }
+.calendar .day-number { display: grid; place-items: center; justify-self: center; width: 24px; min-height: 24px; line-height: 1; }
 .calendar .current .day-number { background: #086da5; color: #fff; border-radius: 50%; text-decoration: none; }
 .calendar .day-count, .calendar .day-summary { padding-inline: 2px; border-radius: 4px; background: color-mix(in srgb, white 36%, transparent); }
 .calendar .day.date-drop-target { outline: 2px dashed #0876af; outline-offset: -3px; }

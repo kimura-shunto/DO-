@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Star, UserRound, Users } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Heart, MapPin, UserRound, Users } from 'lucide-react'
 import { DragPreview } from './DragPreview'
 import { asDate, dateKey, plannedPeople, shortDate, type Person, type Schedule } from './model'
 
@@ -145,14 +145,14 @@ export function Calendar({ month, selected, today, now, events, admin, copies, o
           {/* Titles/notes stay in the detail panel so long text never changes
               the height of a calendar cell. */}
           {entry?.kind === 'practice' && <span className="day-count"><UserRound size={12} aria-hidden="true"/>{entry.count + Number(entry.going)}</span>}
-          {starVisible && <span className={'day-star ' + (starred ? 'active ' : '') + (starLocked ? 'past' : '')} role="img" aria-label={starred ? '参加予定あり' : '参加予定なし'} onPointerDown={event => event.stopPropagation()} onClick={event => {
+          {starVisible && <span className={'day-star ' + (starred ? 'active ' : '') + (starLocked ? 'past' : '')} role="img" aria-label={starred ? '参加登録済み' : '参加未登録'} onPointerDown={event => event.stopPropagation()} onClick={event => {
             event.stopPropagation()
             // 複数予定日と終了済み予定は、星から変更せず詳細画面でのみ操作する。
             if (starLocked) {
               const allPast = actionable.length > 0 && actionable.every(item => item.date + item.end < today + now)
               onStarBlocked?.(allPast ? 'past' : 'multiple')
             } else if (singleAction) onStar?.(singleAction)
-          }}><Star size={15} fill={starred ? 'currentColor' : 'none'}/></span>}
+          }}><Heart size={15} fill={starred ? 'currentColor' : 'none'}/></span>}
           {entries.length > 1 && <span className="day-overlap">{entries.length}件</span>}
         </button>
       })}
