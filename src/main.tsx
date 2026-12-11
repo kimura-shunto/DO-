@@ -301,6 +301,20 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
     setSessions(items => items[demoPracticeId]?.people.length ? items : { ...items, [demoPracticeId]: demoSession })
     try { localStorage.setItem('basudo-v1:' + markerKey, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
   }, [demoCommunity, demoPracticeId, scope, setSessions])
+  useEffect(() => {
+    // The demo match board is intentionally refreshed once so browsers that
+    // opened an earlier layout also receive the adjacent 1-vs-2 / 3-vs-4
+    // court arrangement used by the current mobile design.
+    if (!demoCommunity) return
+    const markerKey = scope + ':demo-match-layout-v2'
+    if (readStored<boolean>(markerKey, false)) return
+    setSessions(items => {
+      const current = items[demoPracticeId]
+      if (!current) return { ...items, [demoPracticeId]: demoSession }
+      return { ...items, [demoPracticeId]: { ...current, draft: demoSession.draft, published: demoSession.published } }
+    })
+    try { localStorage.setItem('basudo-v1:' + markerKey, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
+  }, [demoCommunity, demoPracticeId, scope, setSessions])
   const [accountFlow, setAccountFlow] = useState<'register' | 'login'>(account ? 'login' : 'register')
   const signedIn = !!account && accountSession
   // Keep the demo community reproducible for portfolio reviews; real

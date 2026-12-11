@@ -94,7 +94,7 @@ export function History({ events, sessions, selfName, today, now, demo }: { even
     <section className="card chart">
       <div className="section-kicker"><Activity size={15}/> ATTENDANCE</div>
       <h2>{long ? '季節別の参加率' : '月別の参加率'}</h2>
-      <div className="chart-scroll" ref={chartScroll} onTouchStart={event => event.stopPropagation()} onTouchMove={event => event.stopPropagation()} onTouchEnd={event => event.stopPropagation()}><div key={long ? 'long' : 'short'} className="chart-slider"><div className="chart-legend"><span><i/>自分</span><span><i/>サークル平均</span></div>
+      <div className="chart-scroll" ref={chartScroll} onTouchStart={event => event.stopPropagation()} onTouchMove={event => event.stopPropagation()} onTouchEnd={event => event.stopPropagation()}><div key={long ? 'long' : 'short'} className={'chart-slider ' + (long ? 'long' : 'short')}><div className="chart-legend"><span><i/>自分</span><span><i/>サークル平均</span></div>
       <div className="plot"><div className="axis">{[100,75,50,25,0].map(point => <span key={point}>{point}%</span>)}</div><div className="bars">{bars.map(({label, year, mine, average, current: currentPeriod}) => <div className="bar-group" data-current-period={currentPeriod || undefined} key={year + label + String(mine)} aria-label={year + '年' + label + ' 自分 ' + mine + '%、サークル平均 ' + average + '%'}><div className="bar-pair"><span title={'自分 ' + mine + '%'} style={{ height: mine + '%' }}/><span title={'サークル平均 ' + average + '%'} style={{ height: average + '%' }}/></div><small>{long ? <>{year}<br/>{label}</> : label}</small></div>)}</div></div></div></div>
       {long && <p className="muted">春 3〜5月、夏 6〜8月、秋 9〜11月、冬 12〜2月</p>}
       {demo && <p className="muted">サークル平均・順位・過去の一部にはサンプル記録を含みます。</p>}

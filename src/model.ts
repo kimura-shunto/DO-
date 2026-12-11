@@ -125,10 +125,11 @@ export function matches(teams: number): Match[] {
   if (lineup.length % 2) lineup.push(0)
   const rows: Match[] = []
   for (let round = 0; round < lineup.length - 1; round++) {
-    const courts = lineup.slice(0, lineup.length / 2).flatMap((a, index) => {
-      const b = lineup[lineup.length - index - 1]
+    const courts = Array.from({ length: lineup.length / 2 }, (_, index) => {
+      const a = lineup[index * 2]
+      const b = lineup[index * 2 + 1]
       return a && b ? ['チーム ' + a + ' vs チーム ' + b] : []
-    })
+    }).flat()
     for (let index = 0; index < courts.length; index += 2) rows.push({ a: courts[index], b: courts[index + 1] ?? '' })
     lineup.splice(1, 0, lineup.pop()!)
   }
@@ -141,8 +142,8 @@ function roundRobinPairs(prefix: string, count: number) {
   const pairs: string[] = []
   for (let round = 0; round < lineup.length - 1; round++) {
     for (let index = 0; index < lineup.length / 2; index++) {
-      const a = lineup[index]
-      const b = lineup[lineup.length - index - 1]
+      const a = lineup[index * 2]
+      const b = lineup[index * 2 + 1]
       if (a && b) pairs.push(`${prefix}${a} vs ${prefix}${b}`)
     }
     lineup.splice(1, 0, lineup.pop()!)
