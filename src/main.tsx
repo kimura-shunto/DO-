@@ -251,8 +251,10 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
   const [manualItems, setManualItems] = useStored<ManualItem[]>(scope + ':manual', defaultManual, undefined, cloudState('manual'))
   const [inquiries, setInquiries] = useStored<{ id: string; text: string; date: string }[]>(scope + ':inquiries', [], undefined, cloudState('inquiries'))
   const [dismissed, setDismissed] = useState<string[]>([])
+  const [dismissedSurveys, setDismissedSurveys] = useStored<string[]>(scope + ':dismissed-surveys', [], undefined, cloudState('dismissed-surveys'))
   const [ratings, setRatings] = useStored<RatingResponse[]>(scope + ':ratings', seededCommunity ? demoRatings : readRatingResponses(scope + ':ratings'), value => Array.isArray(value) ? value as RatingResponse[] : readRatingResponses(scope + ':ratings'), cloudState('ratings'))
-  const [ratingRespondentId] = useStored<string>(scope + ':rating-respondent', uid())
+  const [ratingLocalId] = useStored<string>(scope + ':rating-respondent', uid())
+  const ratingRespondentId = account?.uid ?? ratingLocalId
   useEffect(() => {
     // Existing browsers may already have an older local demo saved. Add the
     // richer equipment and evaluation examples once without overwriting any
@@ -315,6 +317,23 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
     })
     try { localStorage.setItem('basudo-v1:' + markerKey, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
   }, [demoCommunity, demoPracticeId, scope, setSessions])
+  useEffect(() => {
+    // Older demo sessions may contain only the person used during a previous
+    // walkthrough. Keep 12/10 ready for several matches by filling it once
+    // with the full checked-in demo roster, while preserving extra local users.
+    if (!demoCommunity) return
+    const markerKey = scope + ':demo-session-v2'
+    if (readStored<boolean>(markerKey, false)) return
+    setSessions(items => {
+      const current = items[demoPracticeId]
+      if (!current || current.people.length >= demoSession.people.length) return items
+      const seededIds = new Set(demoSession.people.map(person => person.id))
+      const extras = current.people.filter(person => !seededIds.has(person.id))
+      const people = [...demoSession.people, ...extras]
+      return { ...items, [demoPracticeId]: { ...current, people, teams: Math.max(current.teams, demoSession.teams), attendees: [...new Set([...(current.attendees ?? []), ...people.map(person => person.name)])] } }
+    })
+    try { localStorage.setItem('basudo-v1:' + markerKey, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
+  }, [demoCommunity, demoPracticeId, scope, setSessions])
   const [accountFlow, setAccountFlow] = useState<'register' | 'login'>(account ? 'login' : 'register')
   const signedIn = !!account && accountSession
   // Keep the demo community reproducible for portfolio reviews; real
@@ -367,9 +386,10 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
   const pendingGear = gear.find(item => item.holder && item.holder === profile.name && item.status === '確認待ち' && !dismissed.includes(item.id))
   const detail = events.find(event => event.id === eventId)
   const period = today.slice(0,4) + '-' + Math.ceil(Number(today.slice(5,7)) / 2)
-  const answer = ratings.find(item => item.period === period && item.respondentId === ratingRespondentId)
+  const answer = ratings.find(item => item.period === period && (item.respondentId === ratingRespondentId || item.respondentId === ratingLocalId))
   const ratingPeriods = [...new Set(ratings.map(item => item.period))].sort().reverse()
-  const autoOverlay = !signedIn ? undefined : pendingGear ? 'gear-reminder' : !answer && !dismissed.includes('survey-' + period) ? 'survey-reminder' : undefined
+  const surveyDismissalKey = 'survey-' + ratingRespondentId + '-' + period
+  const autoOverlay = !signedIn ? undefined : pendingGear ? 'gear-reminder' : !answer && !dismissedSurveys.includes(surveyDismissalKey) ? 'survey-reminder' : undefined
   const visibleOverlay = overlay ?? autoOverlay
   const currentPage = page
   const participants = detail ? plannedPeople(detail, self) : []
@@ -474,7 +494,7 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
   function open(which?: Overlay) { setError(''); setOverlay(which) }
   function closeModal() {
     if (visibleOverlay === 'gear-reminder' && pendingGear) setDismissed(items => [...items, pendingGear.id])
-    if (visibleOverlay === 'survey-reminder' || (visibleOverlay === 'rating' && !answer)) setDismissed(items => [...items, 'survey-' + period])
+    if (visibleOverlay === 'survey-reminder' || (visibleOverlay === 'rating' && !answer)) setDismissedSurveys(items => items.includes(surveyDismissalKey) ? items : [...items, surveyDismissalKey])
     open()
   }
   function rsvp(event: Schedule) {
@@ -518,6 +538,7 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
   }
   function deletePractice(event: Schedule) {
     if (!admin || event.kind !== 'practice') return
+    if (!window.confirm('本当にこの練習日程を削除しますか？')) return
     setEvents(items => items.filter(item => item.id !== event.id))
     setSessions(items => { const next = { ...items }; delete next[event.id]; return next })
     setEventId(''); open(); setToast('練習を削除しました')
@@ -564,8 +585,14 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
     setNewGearName(''); setToast('備品を追加しました')
   }
   function removeGear(item: Gear) {
+    if (!admin || !window.confirm('本当にこの備品を削除しますか？')) return
     setGear(items => items.filter(entry => entry.id !== item.id))
     setToast(item.name + 'を削除しました')
+  }
+  function removeInquiry(item: { id: string }) {
+    if (!admin || !window.confirm('本当にこの問い合わせを削除しますか？')) return
+    setInquiries(items => items.filter(entry => entry.id !== item.id))
+    setToast('問い合わせを削除しました')
   }
   async function leave(permanently: boolean) {
     if (permanently && admin && adminMembers.length < 2) {
@@ -873,7 +900,7 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
         <label>場所<input required value={draft.place} onChange={e => setDraft({ ...draft, place: e.target.value })}/></label></>}<label>メモ<textarea required={draft.kind === 'memo'} value={draft.note} onChange={e => setDraft({ ...draft, note: e.target.value })}/></label>{error && <p role="alert">{error}</p>}<button className="primary">予定を保存</button>
       </form>}
       {visibleOverlay === 'copy' && detail && <div className="stack"><p>「{detail.title}」のコピー先を選択してください。</p><Calendar month={copyMonth} selected="" today={today} now={now} admin={false} events={[]} copies={copies} onMonth={amount => setCopyMonth(moveMonth(copyMonth, amount))} onSelect={date => { if (date !== detail.date) setCopies(items => items.includes(date) ? items.filter(item => item !== date) : [...items, date]) }}/>{copies.length > 0 && <div className="row wrap">{[...copies].sort().map(date => <button key={date} className="secondary" onClick={() => setCopies(items => items.filter(item => item !== date))}>{shortDate(date)} <X size={14}/></button>)}</div>}<button className="primary" disabled={!copies.length} onClick={saveCopies}>{copies.length}日分コピーする</button></div>}
-      {visibleOverlay === 'news' && <div className="stack"><span className="section-kicker">{post.date} · {post.kind === 'manual' ? '運営' : 'システム'}</span><h3>{post.title}</h3><p className="preline">{post.body}</p>{admin && post.kind === 'manual' && <div className="row"><button className="secondary" onClick={() => open('post')}>編集</button><button className="danger" onClick={() => { if (!error) { setError('削除するには、もう一度押してください。'); return }; setNews(items => items.filter(item => item.id !== post.id)); open(); setToast('投稿を削除しました') }}>削除</button>{error && <p role="alert">{error}</p>}</div>}</div>}
+      {visibleOverlay === 'news' && <div className="stack"><span className="section-kicker">{post.date} · {post.kind === 'manual' ? '運営' : 'システム'}</span><h3>{post.title}</h3><p className="preline">{post.body}</p>{admin && post.kind === 'manual' && <div className="row"><button className="secondary" onClick={() => open('post')}>編集</button><button className="danger" onClick={() => { if (!window.confirm('本当にこの投稿を削除しますか？')) return; setNews(items => items.filter(item => item.id !== post.id)); open(); setToast('投稿を削除しました') }}>削除</button></div>}</div>}
       {visibleOverlay === 'post' && <form className="stack" onSubmit={e => { e.preventDefault(); if (!post.title.trim() || !post.body.trim()) return; setNews(items => post.id ? items.map(item => item.id === post.id ? post : item) : [{ ...post, id: uid() }, ...items]); setToast('お知らせを保存しました'); open() }}><label>タイトル<input required value={post.title} onChange={e => setPost({ ...post, title: e.target.value })}/></label><label>本文<textarea required value={post.body} onChange={e => setPost({ ...post, body: e.target.value })}/></label><button className="primary">保存する</button></form>}
       {visibleOverlay === 'profile' && <form className="stack" onSubmit={async e => {
         e.preventDefault()
@@ -908,13 +935,13 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
       {visibleOverlay === 'gear-reminder' && pendingGear && <div className="stack"><p>「{pendingGear.name}」は、今回の練習でも持ち帰りましたか？</p><div className="row wrap"><button className="primary" onClick={() => claim(pendingGear, profile.name)}>はい、持ち帰りました</button><button className="secondary" onClick={() => claim(pendingGear, '', '持ち主を募集中')}>いいえ</button></div></div>}
       {visibleOverlay === 'survey-reminder' && <div className="stack"><p>2か月に1回のアンケートです。{community}の運営について、星1〜5で回答してください。</p><button className="primary" onClick={() => open('rating')}>運営評価に回答する</button></div>}
       {visibleOverlay === 'rating' && <div className="stack">
-        {answer ? <p role="status">ご回答ありがとうございました。この期間は回答済みです。</p> : <><p>運営についての評価 · 2か月に1回</p><div className="stars" role="group" aria-label="星評価">{[1,2,3,4,5].map(value => <button key={value} aria-label={'星 ' + value} aria-pressed={stars === value} onClick={() => setStars(value)}><Star size={27} fill={value <= stars ? 'currentColor' : 'none'}/></button>)}</div><button className="primary" disabled={!stars} onClick={() => { setRatings(items => [...items.filter(item => !(item.period === period && item.respondentId === ratingRespondentId)), { id: uid(), period, value: stars, year: profile.year, gender: profile.gender, date: today, respondentId: ratingRespondentId }]); setStars(0) }}>評価を送信</button></>}
+        {answer ? <p role="status">ご回答ありがとうございました。この期間は回答済みです。</p> : <><p>運営についての評価 · 2か月に1回</p><div className="stars" role="group" aria-label="星評価">{[1,2,3,4,5].map(value => <button key={value} aria-label={'星 ' + value} aria-pressed={stars === value} onClick={() => setStars(value)}><Star size={27} fill={value <= stars ? 'currentColor' : 'none'}/></button>)}</div><button className="primary" disabled={!stars} onClick={() => { setRatings(items => [...items.filter(item => !(item.period === period && (item.respondentId === ratingRespondentId || item.respondentId === ratingLocalId))), { id: uid(), period, value: stars, year: profile.year, gender: profile.gender, date: today, respondentId: ratingRespondentId }]); setStars(0) }}>評価を送信</button></>}
         {admin && <section className="rating-admin"><div className="section-kicker"><Star size={16}/> 運営者向け集計</div><p className="muted">個人を特定できる情報は表示せず、回答数・平均・学年別・男女別のみ表示します。</p>{ratingPeriods.length ? ratingPeriods.map(ratingPeriod => { const responses = ratings.filter(item => item.period === ratingPeriod); const average = responses.length ? (responses.reduce((sum, item) => sum + item.value, 0) / responses.length).toFixed(2) : '—'; const group = (key: 'year' | 'gender') => [...new Set(responses.map(item => item[key]))].filter(Boolean).map(value => { const values = responses.filter(item => item[key] === value); return <span key={value}>{value} {values.length}人・平均 {(values.reduce((sum, item) => sum + item.value, 0) / values.length).toFixed(2)}</span> }); return <article className="rating-summary" key={ratingPeriod}><div className="split"><strong>{ratingPeriod}</strong><strong>{responses.length}件・平均 {average}</strong></div><div className="rating-groups"><div><small>学年別</small>{group('year')}</div><div><small>男女別</small>{group('gender')}</div></div></article> }) : <p className="empty">まだ評価回答がありません。</p>}</section>}
 
       </div>}
       {visibleOverlay === 'feedback' && <div className="stack">
         <p className="muted">問い合わせは匿名です。送信者の名前は運営者に表示されません。本文にも氏名や連絡先などの個人情報を書かないでください。</p>
-        {admin ? (inquiries.length ? inquiries.map(item => <article className="team stack" key={item.id}><small className="muted">{item.date} · 匿名</small><p className="preline">{item.text}</p></article>) : <p className="empty">届いた問い合わせはありません。</p>) : <form className="stack" onSubmit={e => {
+        {admin ? (inquiries.length ? inquiries.map(item => <article className="team stack" key={item.id}><small className="muted">{item.date} · 匿名</small><p className="preline">{item.text}</p><button type="button" className="text-button danger-text" onClick={() => removeInquiry(item)}><Trash2 size={15}/>対応済みとして削除</button></article>) : <p className="empty">届いた問い合わせはありません。</p>) : <form className="stack" onSubmit={e => {
           e.preventDefault()
           if (!feedback.trim()) return
           setInquiries(items => [{ id: uid(), text: feedback.trim(), date: today }, ...items])

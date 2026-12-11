@@ -65,7 +65,7 @@ export function History({ events, sessions, selfName, today, now, demo }: { even
   const seasonOffset = (current.getMonth() + 1) % 3
   const periodOffsets = long
     ? Array.from({ length: 13 }, (_, index) => (index - 12) * 3 - seasonOffset)
-    : Array.from({ length: 37 }, (_, index) => index - 24)
+    : Array.from({ length: 37 }, (_, index) => index - 36)
   const currentPeriodOffset = long ? -seasonOffset : 0
   useLayoutEffect(() => {
     const scroll = chartScroll.current

@@ -141,9 +141,9 @@ h3 { font-size: 1rem; font-weight: 800; }
 .chart-legend span + span i { color: #8e9aa5; }
 .chart-scroll { overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 .chart-scroll .chart-slider { min-width: 760px; }
-.chart-scroll .chart-slider.short { min-width: calc(37 * 44px + 36px); }
-.chart-scroll .chart-slider.short .bar-group { flex: 0 0 44px; }
-.chart-scroll .chart-slider.short .plot { min-width: calc(37 * 44px + 36px); }
+.chart-scroll .chart-slider.short { min-width: calc(37 * 58px + 36px); }
+.chart-scroll .chart-slider.short .bar-group { flex: 0 0 58px; }
+.chart-scroll .chart-slider.short .plot { min-width: calc(37 * 58px + 36px); }
 .chart-slider { animation: chart-slide .38s cubic-bezier(.22,.72,.22,1); }
 @keyframes chart-slide { from { opacity: .45; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
 .plot { display: flex; gap: 7px; height: 213px; margin-bottom: 13px; }

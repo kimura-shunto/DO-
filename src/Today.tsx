@@ -130,6 +130,7 @@ export function Today({ event, events, admin, signedIn, now, session, self, upda
   }
   function endDrag() { touchDrag.current = undefined; setDragging(undefined); setDropTeam(undefined); setDragPoint(undefined) }
   function leaveRoster(person: Person) {
+    if (!window.confirm(`${person.name}さんを当日名簿から削除しますか？`)) return
     update({ ...session, people: session.people.filter(item => item.id !== person.id) })
     setTarget(undefined)
     notify(person.name + 'さんを退席にしました')
