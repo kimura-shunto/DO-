@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Activity, CalendarDays, Layers, Target } from 'lucide-react'
 import { asDate, demoPeople, type Schedule, type Session } from './model'
 import { useSwipe } from './swipe'
@@ -40,11 +40,8 @@ function Rank({ value }: { value?: number }) {
 
 export function History({ events, sessions, selfName, today, now, demo }: { events: Schedule[]; sessions: Record<string, Session>; selfName: string; today: string; now: string; demo: boolean }) {
   const [long, setLong] = useState(false)
-  const [chartOffset, setChartOffset] = useState(0)
   const swipe = useSwipe(direction => setLong(direction > 0))
-  // The newest period is shown first, but the chart can be swiped freely in
-  // either direction to inspect older and newer periods.
-  const chartSwipe = useSwipe(direction => setChartOffset(value => Math.max(-24, Math.min(12, value + (direction > 0 ? -1 : 1)))))
+  const chartScroll = useRef<HTMLDivElement>(null)
   const current = asDate(today)
   function month(offset: number): Bucket {
     const date = new Date(current.getFullYear(), current.getMonth() + offset, 1)
@@ -66,15 +63,26 @@ export function History({ events, sessions, selfName, today, now, demo }: { even
   const ranks = attendanceRanks(events, sessions, selfName, today, demo, latest.attended, cumulative)
   const summary = long ? annual : latest
   const seasonOffset = (current.getMonth() + 1) % 3
-  const bars = Array.from({ length: 6 }, (_, index) => {
-    const offset = index - 5
-    const dates = long ? Array.from({ length: 3 }, (_, i) => offset * 3 - seasonOffset + i + chartOffset * 3).map(month) : [month(offset + chartOffset)]
+  const periodOffsets = long
+    ? Array.from({ length: 13 }, (_, index) => (index - 12) * 3 - seasonOffset)
+    : Array.from({ length: 37 }, (_, index) => index - 24)
+  const currentPeriodOffset = long ? -seasonOffset : 0
+  useLayoutEffect(() => {
+    const scroll = chartScroll.current
+    if (!scroll) return
+    const currentPeriod = scroll.querySelector<HTMLElement>('[data-current-period="true"]')
+    if (!currentPeriod) return
+    const target = currentPeriod.offsetLeft + currentPeriod.offsetWidth - scroll.clientWidth
+    scroll.scrollLeft = Math.max(0, Math.min(scroll.scrollWidth - scroll.clientWidth, target))
+  }, [long])
+  const bars = periodOffsets.map((periodOffset) => {
+    const dates = long ? Array.from({ length: 3 }, (_, i) => periodOffset + i).map(month) : [month(periodOffset)]
     const first = dates[0]
     const season = [11, 0, 1].includes(first.month) ? '冬' : first.month <= 4 ? '春' : first.month <= 7 ? '夏' : '秋'
     const label = long ? season : first.month + 1 + '月'
     const attended = dates.reduce((sum, date) => sum + date.attended, 0)
     const total = dates.reduce((sum, date) => sum + date.total, 0)
-    return { label, year: first.year, mine: percentage(attended, total), average: Math.round(dates.reduce((sum, date) => sum + date.comparison, 0) / dates.length) }
+    return { label, year: first.year, mine: percentage(attended, total), average: Math.round(dates.reduce((sum, date) => sum + date.comparison, 0) / dates.length), current: periodOffset === currentPeriodOffset }
   })
   return <div className="swipe-panel" {...swipe}>
     <div className="tabs compact history-switch" aria-label="表示期間"><button aria-pressed={!long} onClick={() => setLong(false)}>SHORT</button><button aria-pressed={long} onClick={() => setLong(true)}>LONG</button></div>
@@ -83,11 +91,11 @@ export function History({ events, sessions, selfName, today, now, demo }: { even
       <article className="card stat"><div className="stat-head"><Target size={19}/>{!long && <span className="trend" aria-label={difference > 0 ? '先月より上昇' : difference < 0 ? '先月より低下' : '先月と同じ'}>{difference > 0 ? '↑ UP' : difference < 0 ? '↓ DOWN' : '–'}</span>}</div><p>{long ? '今年の参加率' : '今月の参加率'}</p><div className="stat-value"><strong>{percentage(summary.attended, summary.total)}%</strong></div></article>
       <article className="card stat"><div className="stat-head"><Layers size={19}/><Rank value={ranks.cumulative}/></div><p>累計参加</p><div className="stat-value"><strong>{cumulative}回</strong></div></article>
     </div>
-    <section className="card chart" onTouchStart={event => { event.stopPropagation(); chartSwipe.onTouchStart(event) }} onTouchCancel={event => { event.stopPropagation(); chartSwipe.onTouchCancel() }} onTouchEnd={event => { event.stopPropagation(); chartSwipe.onTouchEnd(event) }}>
+    <section className="card chart">
       <div className="section-kicker"><Activity size={15}/> ATTENDANCE</div>
       <h2>{long ? '季節別の参加率' : '月別の参加率'}</h2>
-      <div key={`${long}-${chartOffset}`} className="chart-slider"><div className="chart-legend"><span><i/>自分</span><span><i/>サークル平均</span></div>
-      <div className="plot"><div className="axis">{[100,75,50,25,0].map(point => <span key={point}>{point}%</span>)}</div><div className="bars">{bars.map(({label, year, mine, average}) => <div className="bar-group" key={year + label} aria-label={year + '年' + label + ' 自分 ' + mine + '%、サークル平均 ' + average + '%'}><div className="bar-pair"><span title={'自分 ' + mine + '%'} style={{ height: mine + '%' }}/><span title={'サークル平均 ' + average + '%'} style={{ height: average + '%' }}/></div><small>{long ? <>{year}<br/>{label}</> : label}</small></div>)}</div></div></div>
+      <div className="chart-scroll" ref={chartScroll} onTouchStart={event => event.stopPropagation()} onTouchMove={event => event.stopPropagation()} onTouchEnd={event => event.stopPropagation()}><div key={long ? 'long' : 'short'} className="chart-slider"><div className="chart-legend"><span><i/>自分</span><span><i/>サークル平均</span></div>
+      <div className="plot"><div className="axis">{[100,75,50,25,0].map(point => <span key={point}>{point}%</span>)}</div><div className="bars">{bars.map(({label, year, mine, average, current: currentPeriod}) => <div className="bar-group" data-current-period={currentPeriod || undefined} key={year + label + String(mine)} aria-label={year + '年' + label + ' 自分 ' + mine + '%、サークル平均 ' + average + '%'}><div className="bar-pair"><span title={'自分 ' + mine + '%'} style={{ height: mine + '%' }}/><span title={'サークル平均 ' + average + '%'} style={{ height: average + '%' }}/></div><small>{long ? <>{year}<br/>{label}</> : label}</small></div>)}</div></div></div></div>
       {long && <p className="muted">春 3〜5月、夏 6〜8月、秋 9〜11月、冬 12〜2月</p>}
       {demo && <p className="muted">サークル平均・順位・過去の一部にはサンプル記録を含みます。</p>}
     </section>
