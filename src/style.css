@@ -318,12 +318,16 @@ textarea { min-height: 92px; resize: vertical; }
 .matches input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--blue); }
 .matches .match-done td, .matches .match-done th { color: var(--muted); text-decoration: line-through; }
 .match-games { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.match-game { flex: 1 1 0; min-width: 0; min-height: 37px; display: flex; align-items: center; padding: 2px 0; font-weight: 750; }
+.match-game { flex: 1 1 0; min-width: 0; min-height: 37px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 2px 0; font-weight: 750; }
 .match-game.match-men, .match-game.match-women, .match-game.match-mixed { background: transparent; }
 .match-game.match-men { color: #1c5e95; }
 .match-game.match-women { color: #a7445c; }
 .match-game.match-mixed { color: var(--ink); }
 .match-divider { flex: none; color: var(--muted); font-size: 1rem; font-weight: 850; }
+.match-gender-select { width: 58px; min-height: 23px; padding: 1px 2px; border-radius: 6px; font-size: .65rem; font-weight: 800; }
+.match-gender-select.match-men { background: #dff1ff; border-color: #83c2ec; color: #1c5e95; }
+.match-gender-select.match-women { background: #ffe5ea; border-color: #efa1b3; color: #a7445c; }
+.match-gender-select.match-mixed { background: #eef4f7; border-color: #c8d9e2; color: var(--ink); }
 .matches .match-editor { min-height: 28px; flex-wrap: nowrap; gap: 2px; white-space: nowrap; font-size: .78rem; }
 .matches .match-part { gap: 2px; }
 .matches .match-editor input { width: 2.8em; min-height: 31px; padding-inline: 3px; }

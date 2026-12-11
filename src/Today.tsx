@@ -9,11 +9,21 @@ function teamsInMatch(label: string) {
 }
 
 type MatchPart = { prefix: 'チーム' | '男子' | '女子' | '男女'; number?: number }
+type MatchGender = MatchPart['prefix']
 function parseMatchPart(value: string, mode: Session['mode']): MatchPart {
   const match = value.trim().match(/^(チーム|男子|女子|男女)\s*(\d+)?$/)
   return { prefix: (match?.[1] as MatchPart['prefix']) ?? (mode === '男女別' ? '男女' : 'チーム'), number: match?.[2] ? Number(match[2]) : undefined }
 }
 function formatMatchPart(part: MatchPart) { return part.number ? part.prefix + ' ' + part.number : part.prefix }
+function matchGender(value: string, mode: Session['mode']): MatchGender {
+  return parseMatchPart(value.split(' vs ')[0] ?? value, mode).prefix
+}
+function changeMatchGender(value: string, mode: Session['mode'], prefix: MatchGender) {
+  if (!value.trim()) return value
+  return value.split(' vs ').map(part => part.trim() ? formatMatchPart({ ...parseMatchPart(part, mode), prefix }) : '').join(' vs ')
+}
+function genderTone(prefix: MatchGender) { return prefix === '男子' ? 'match-men' : prefix === '女子' ? 'match-women' : 'match-mixed' }
+function genderSelectValue(prefix: MatchGender) { return prefix === 'チーム' ? '男女' : prefix }
 function MatchCellEditor({ value, mode, onChange }: { value: string; mode: Session['mode']; onChange: (value: string) => void }) {
   const [genderMenu, setGenderMenu] = useState<number | null>(null)
   const longPress = useRef<number | undefined>(undefined)
@@ -170,7 +180,7 @@ export function Today({ event, events, admin, signedIn, now, session, self, upda
       {tab === '対戦表' && <>
         {admin && <div className="row wrap form-inline"><button className="secondary" onClick={() => update({ ...session, draft: generateMatches(session) })}>自動生成</button><button className="primary" disabled={!session.draft.some(row => row.a.trim() || row.b.trim())} onClick={() => { update({ ...session, published: session.draft.filter(row => row.a.trim() || row.b.trim()) }); notify('対戦表を公開しました') }}>対戦表を公開</button></div>}
         {(admin ? session.draft : session.published).length ? <>
-          <table className="matches"><thead><tr><th>試合</th><th>対戦</th></tr></thead><tbody>{(admin ? session.draft : session.published).map((row, index) => <tr key={index} className={row.done ? 'match-done' : undefined}><th><span className="match-done-toggle"><span>{index + 1}試合目</span>{admin && <input type="checkbox" aria-label={`${index + 1}試合目を完了`} checked={!!row.done} onChange={e => update({ ...session, draft: session.draft.map((item, i) => i === index ? { ...item, done: e.target.checked } : item), published: session.published.map((item, i) => i === index ? { ...item, done: e.target.checked } : item) })}/>}</span></th><td><div className="match-games">{(['a', 'b'] as const).map((court, courtIndex) => <Fragment key={court}><div className={'match-game ' + matchTone(row[court])}>{admin ? <MatchCellEditor value={row[court]} mode={session.mode} onChange={value => update({ ...session, draft: session.draft.map((item, i) => i === index ? { ...item, [court]: value } : item) })}/> : row[court] ? displayMatchLabel(row[court]) : '—'}</div>{courtIndex === 0 && row.b.trim() && <span className="match-divider" aria-hidden="true">/</span>}</Fragment>)}</div></td></tr>)}</tbody></table>
+          <table className="matches"><thead><tr><th>試合</th><th>対戦</th></tr></thead><tbody>{(admin ? session.draft : session.published).map((row, index) => <tr key={index} className={row.done ? 'match-done' : undefined}><th><span className="match-done-toggle"><span>{index + 1}試合目</span>{admin && <input type="checkbox" aria-label={`${index + 1}試合目を完了`} checked={!!row.done} onChange={e => update({ ...session, draft: session.draft.map((item, i) => i === index ? { ...item, done: e.target.checked } : item), published: session.published.map((item, i) => i === index ? { ...item, done: e.target.checked } : item) })}/>}</span></th><td><div className="match-games">{(['a', 'b'] as const).map((court, courtIndex) => { const prefix = matchGender(row[court], session.mode); return <Fragment key={court}><div className={'match-game ' + matchTone(row[court])}>{admin && <select className={'match-gender-select ' + genderTone(prefix)} aria-label={`${index + 1}試合目 ${courtIndex + 1}コートの区分`} value={genderSelectValue(prefix)} onChange={event => update({ ...session, draft: session.draft.map((item, i) => i === index ? { ...item, [court]: changeMatchGender(item[court], session.mode, event.target.value as MatchGender) } : item) })}><option value="男子">男子</option><option value="女子">女子</option><option value="男女">混合</option></select>}{admin ? <MatchCellEditor value={row[court]} mode={session.mode} onChange={value => update({ ...session, draft: session.draft.map((item, i) => i === index ? { ...item, [court]: value } : item) })}/> : row[court] ? displayMatchLabel(row[court]) : '—'}</div>{courtIndex === 0 && row.b.trim() && <span className="match-divider" aria-hidden="true">/</span>}</Fragment>})}</div></td></tr>)}</tbody></table>
           {(() => { const counts = new Map<string, number>(); (admin ? session.draft : session.published).filter(row => row.done).forEach(row => [row.a, row.b].forEach(label => teamsInMatch(label).forEach(team => counts.set(team, (counts.get(team) ?? 0) + 1)))); return counts.size ? <div className="match-progress"><h3>進行状況</h3><p className="muted">完了した試合数</p><div className="progress-counts">{[...counts.entries()].map(([team, count]) => <span key={team}>{team} <strong>{count}試合</strong></span>)}</div></div> : null })()}
         </> : <p className="empty">対戦表はまだありません。</p>}
       </>}
