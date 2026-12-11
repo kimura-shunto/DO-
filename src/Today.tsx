@@ -35,6 +35,11 @@ function matchTone(label: string) {
   return 'match-mixed'
 }
 
+function integerValue(value: string, fallback: number) {
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) ? Math.max(1, parsed) : fallback
+}
+
 /** Keep the member-facing board compact: category is communicated by colour. */
 function displayMatchLabel(label: string) {
   return label
@@ -76,6 +81,12 @@ export function Today({ event, events, admin, signedIn, now, session, self, upda
   useEffect(() => { if (session.mode === '男女別' && (self.gender === '女' || self.gender === '女子')) setGenderView('女') }, [session.mode, self.gender])
   const me = session.people.find(person => person.id === self.id)
   const eligible = session.people.filter(person => !person.sittingOut && matchesMode(session.mode, person.gender)).length
+  const maleEligible = session.people.filter(person => !person.sittingOut && (person.gender === '男' || person.gender === '男子')).length
+  const femaleEligible = session.people.filter(person => !person.sittingOut && (person.gender === '女' || person.gender === '女子')).length
+  const autoTeams = (people: number) => Math.max(1, Math.ceil(Math.max(people, 1) / 8))
+  const mixedTeamCount = session.teams || Math.max(2, autoTeams(eligible))
+  const maleTeamCount = session.maleTeams ?? autoTeams(maleEligible)
+  const femaleTeamCount = session.femaleTeams ?? autoTeams(femaleEligible)
   // 「表示する性別」と「チームを分けるか」は別の状態として扱う。
   // 女子が1チーム未満でも、表示スイッチと選択中の性別だけを編成対象にする。
   const genderMode = session.mode === '男女別'
@@ -83,7 +94,8 @@ export function Today({ event, events, admin, signedIn, now, session, self, upda
   // The gender switch controls the roster shown on screen.  The execution
   // button below only re-forms that selected group; the other group remains
   // untouched even when the match rules later combine them.
-  const teamCount = genderMode ? (genderView === '男' ? session.maleTeams ?? 1 : session.femaleTeams ?? 1) : session.teams
+  const teamCount = genderMode ? (genderView === '男' ? maleTeamCount : femaleTeamCount) : mixedTeamCount
+  const courtCount = session.courts ?? Math.max(1, Math.ceil(teamCount / 2))
   const visiblePeople = splitGender ? session.people.filter(person => person.gender === splitGender || person.gender === (splitGender === '男' ? '男子' : '女子')) : session.people
   const meInView = me && (!splitGender || me.gender === splitGender || me.gender === (splitGender === '男' ? '男子' : '女子')) ? me : undefined
   const open = !!event && now >= event.start && now <= event.end
@@ -121,14 +133,12 @@ export function Today({ event, events, admin, signedIn, now, session, self, upda
       <div className="tabs" aria-label="当日情報">{tabs.map(item => <button key={item} aria-pressed={item === tab} onClick={() => setTab(item)}>{item}</button>)}</div>
       {tab === 'チーム' && <>
         {meInView?.team ? <div className="my-team-banner"><Check size={19}/><div><span>あなたのチーム</span><strong>チーム {meInView.team}</strong></div></div> : null}
-        {admin && <div className="row wrap form-inline team-controls">
-          <div className="segmented-control" aria-label="混合・別"><button type="button" className={session.mode === '男女混合' ? 'selected' : ''} onClick={() => update({ ...session, mode: '男女混合', teams: session.teams || 2 })}>混合</button><button type="button" className={session.mode === '男女別' ? 'selected' : ''} onClick={() => update({ ...session, mode: '男女別', teams: (session.maleTeams ?? 1) + (session.femaleTeams ?? 1) })}>別</button></div>
-          {session.mode === '男女別' ? <>
-            <div className="segmented-control" aria-label="男子・女子"><button type="button" className={genderView === '男' ? 'selected' : ''} onClick={() => setGenderView('男')}>男子</button><button type="button" className={genderView === '女' ? 'selected' : ''} onClick={() => setGenderView('女')}>女子</button></div>
-            <label className="team-count-field"><span className="sr-only">チーム数</span><select aria-label="チーム数" value={genderView === '男' ? session.maleTeams ?? 1 : session.femaleTeams ?? 1} onChange={e => { const count = Number(e.target.value); update(genderView === '男' ? { ...session, maleTeams: count, teams: count + (session.femaleTeams ?? 1) } : { ...session, femaleTeams: count, teams: count + (session.maleTeams ?? 1) }) }}>{Array.from({ length: 12 }, (_, index) => <option key={index + 1}>{index + 1}</option>)}</select></label>
-          </> : <label className="team-count-field"><span className="sr-only">チーム数</span><select aria-label="チーム数" value={session.teams} onChange={e => update({ ...session, teams: Number(e.target.value) })}>{Array.from({ length: Math.max(2, session.teams, Math.floor(eligible / 2)) - 1 }, (_, index) => <option key={index}>{index + 2}</option>)}</select></label>}
-          <label className="court-count-field"><span className="sr-only">コート数</span><select aria-label="コート数" value={session.courts ?? 2} onChange={e => update({ ...session, courts: Number(e.target.value) })}>{[1,2,3,4].map(court => <option key={court}>{court}</option>)}</select></label>
-          <button className="secondary" onClick={() => { const targetGender = genderMode ? genderView : undefined; const isTarget = (person: Person) => !targetGender || person.gender === targetGender || person.gender === (targetGender === '男' ? '男子' : '女子'); const targetPeople = session.people.filter(isTarget).map(person => ({ ...person, team: 0 })); const base = { ...session, people: session.people.filter(person => !isTarget(person)) }; update(targetPeople.reduce(addPerson, base)); notify(targetGender ? targetGender + '子チームを編成しました' : 'チームを編成しました') }}>実行</button>
+        {admin && <div className="team-controls">
+          <div className="segmented-control" aria-label="混合・別"><button type="button" className={session.mode === '男女混合' ? 'selected' : ''} onClick={() => update({ ...session, mode: '男女混合', teams: session.teams || Math.max(2, autoTeams(eligible)) })}>混合</button><button type="button" className={session.mode === '男女別' ? 'selected' : ''} onClick={() => update({ ...session, mode: '男女別', maleTeams: session.maleTeams ?? maleTeamCount, femaleTeams: session.femaleTeams ?? femaleTeamCount, teams: (session.maleTeams ?? maleTeamCount) + (session.femaleTeams ?? femaleTeamCount) })}>別</button></div>
+          {session.mode === '男女別' && <div className="segmented-control" aria-label="男子・女子"><button type="button" className={genderView === '男' ? 'selected' : ''} onClick={() => setGenderView('男')}>男子</button><button type="button" className={genderView === '女' ? 'selected' : ''} onClick={() => setGenderView('女')}>女子</button></div>}
+          <label className="number-field team-count-field"><span>チーム数</span><input aria-label="チーム数" type="number" min={1} step={1} inputMode="numeric" value={teamCount} onChange={e => { const count = integerValue(e.target.value, teamCount); update(genderMode ? (genderView === '男' ? { ...session, maleTeams: count, teams: count + femaleTeamCount } : { ...session, femaleTeams: count, teams: maleTeamCount + count }) : { ...session, teams: count }) }}/></label>
+          <label className="number-field court-count-field"><span>コート数</span><input aria-label="コート数" type="number" min={1} step={1} inputMode="numeric" value={courtCount} onChange={e => update({ ...session, courts: integerValue(e.target.value, courtCount) })}/></label>
+          <button className="secondary team-execute" onClick={() => { const targetGender = genderMode ? genderView : undefined; const isTarget = (person: Person) => !targetGender || person.gender === targetGender || person.gender === (targetGender === '男' ? '男子' : '女子'); const targetPeople = session.people.filter(isTarget).map(person => ({ ...person, team: 0 })); const base = { ...session, people: session.people.filter(person => !isTarget(person)) }; update(targetPeople.reduce(addPerson, base)); notify(targetGender ? targetGender + '子チームを編成しました' : 'チームを編成しました') }}>実行</button>
         </div>}
         {genderMode && !admin && <div className="segmented-control team-gender-switch" aria-label="表示する性別"><button type="button" className={genderView === '男' ? 'selected' : ''} onClick={() => setGenderView('男')}>男子</button><button type="button" className={genderView === '女' ? 'selected' : ''} onClick={() => setGenderView('女')}>女子</button></div>}
         <div className="team-grid">{Array.from({ length: teamCount }, (_, index) => index + 1).sort((a,b) => Number(b === meInView?.team) - Number(a === meInView?.team)).map(team => {

@@ -243,7 +243,8 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
   const seededCommunity = demoCommunity || scope === 'second'
   const [events, setEvents] = useStored(presetScope + ':events', seededCommunity ? presetEvents : [], undefined, cloudState('events'))
   const [news, setNews] = useStored(presetScope + ':news', seededCommunity ? initialNews : [], undefined, cloudState('news'))
-  const [sessions, setSessions] = useStored<Record<string, Session>>(presetScope + ':sessions', seededCommunity ? { [presetEvents.find(event => event.kind === 'practice')?.id ?? 'practice-0']: presetSession } : {}, undefined, cloudState('sessions'))
+  const demoPracticeId = presetEvents.find(event => event.kind === 'practice' && event.date === demoDate)?.id ?? 'practice-0'
+  const [sessions, setSessions] = useStored<Record<string, Session>>(presetScope + ':sessions', seededCommunity ? { [demoCommunity ? demoPracticeId : (presetEvents.find(event => event.kind === 'practice')?.id ?? 'practice-0')]: presetSession } : {}, undefined, cloudState('sessions'))
   const [gear, setGear] = useStored<Gear[]>(scope + ':gear', seededCommunity ? demoGear : [], undefined, cloudState('gear'))
   // Every community starts with the app's core operating guide. Community
   // specific additions/deletions are then persisted independently.
@@ -288,8 +289,18 @@ function Workspace({ active, communities, recent, enter, exit, create, renameCom
       const seeds = initialNews.map(seed => ({ ...seed, ...(existing.get(seed.id) ?? {}), date: seed.date }))
       return [...items.filter(item => !seededNewsIds.has(item.id)), ...seeds]
     })
+    setSessions(items => items[demoPracticeId]?.people.length ? items : { ...items, [demoPracticeId]: demoSession })
     try { localStorage.setItem('basudo-v1:' + markerKey, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
-  }, [demoCommunity, presetEvents, scope, setEvents, setNews])
+  }, [demoCommunity, demoPracticeId, presetEvents, scope, setEvents, setNews, setSessions])
+  useEffect(() => {
+    // Ensure the fixed 12/10 demo practice starts with a full checked-in
+    // roster even for browsers that already had an older demo session saved.
+    if (!demoCommunity) return
+    const markerKey = scope + ':demo-session-v1'
+    if (readStored<boolean>(markerKey, false)) return
+    setSessions(items => items[demoPracticeId]?.people.length ? items : { ...items, [demoPracticeId]: demoSession })
+    try { localStorage.setItem('basudo-v1:' + markerKey, JSON.stringify(true)) } catch { /* Storage may be disabled. */ }
+  }, [demoCommunity, demoPracticeId, scope, setSessions])
   const [accountFlow, setAccountFlow] = useState<'register' | 'login'>(account ? 'login' : 'register')
   const signedIn = !!account && accountSession
   // Keep the demo community reproducible for portfolio reviews; real

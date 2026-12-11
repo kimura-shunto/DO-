@@ -42,7 +42,9 @@ export function History({ events, sessions, selfName, today, now, demo }: { even
   const [long, setLong] = useState(false)
   const [chartOffset, setChartOffset] = useState(0)
   const swipe = useSwipe(direction => setLong(direction > 0))
-  const chartSwipe = useSwipe(direction => setChartOffset(value => Math.max(-18, Math.min(0, value + (direction > 0 ? -1 : 1)))))
+  // The newest period is shown first, but the chart can be swiped freely in
+  // either direction to inspect older and newer periods.
+  const chartSwipe = useSwipe(direction => setChartOffset(value => Math.max(-24, Math.min(12, value + (direction > 0 ? -1 : 1)))))
   const current = asDate(today)
   function month(offset: number): Bucket {
     const date = new Date(current.getFullYear(), current.getMonth() + offset, 1)
@@ -66,9 +68,9 @@ export function History({ events, sessions, selfName, today, now, demo }: { even
   const seasonOffset = (current.getMonth() + 1) % 3
   const bars = Array.from({ length: 6 }, (_, index) => {
     const offset = index - 5
-    const dates = long ? Array.from({ length: 3 }, (_, i) => offset * 3 - seasonOffset + i + chartOffset * 3).filter(value => value <= 0).map(month) : [month(offset + chartOffset)]
+    const dates = long ? Array.from({ length: 3 }, (_, i) => offset * 3 - seasonOffset + i + chartOffset * 3).map(month) : [month(offset + chartOffset)]
     const first = dates[0]
-    const season = first.month === 11 ? '冬' : ['春', '夏', '秋'][(first.month - 2) / 3]
+    const season = [11, 0, 1].includes(first.month) ? '冬' : first.month <= 4 ? '春' : first.month <= 7 ? '夏' : '秋'
     const label = long ? season : first.month + 1 + '月'
     const attended = dates.reduce((sum, date) => sum + date.attended, 0)
     const total = dates.reduce((sum, date) => sum + date.total, 0)
@@ -81,7 +83,7 @@ export function History({ events, sessions, selfName, today, now, demo }: { even
       <article className="card stat"><div className="stat-head"><Target size={19}/>{!long && <span className="trend" aria-label={difference > 0 ? '先月より上昇' : difference < 0 ? '先月より低下' : '先月と同じ'}>{difference > 0 ? '↑ UP' : difference < 0 ? '↓ DOWN' : '–'}</span>}</div><p>{long ? '今年の参加率' : '今月の参加率'}</p><div className="stat-value"><strong>{percentage(summary.attended, summary.total)}%</strong></div></article>
       <article className="card stat"><div className="stat-head"><Layers size={19}/><Rank value={ranks.cumulative}/></div><p>累計参加</p><div className="stat-value"><strong>{cumulative}回</strong></div></article>
     </div>
-    <section className="card chart" {...chartSwipe}>
+    <section className="card chart" onTouchStart={event => { event.stopPropagation(); chartSwipe.onTouchStart(event) }} onTouchCancel={event => { event.stopPropagation(); chartSwipe.onTouchCancel() }} onTouchEnd={event => { event.stopPropagation(); chartSwipe.onTouchEnd(event) }}>
       <div className="section-kicker"><Activity size={15}/> ATTENDANCE</div>
       <h2>{long ? '季節別の参加率' : '月別の参加率'}</h2>
       <div key={`${long}-${chartOffset}`} className="chart-slider"><div className="chart-legend"><span><i/>自分</span><span><i/>サークル平均</span></div>
